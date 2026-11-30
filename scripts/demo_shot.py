@@ -56,12 +56,17 @@ def main():
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         br = pw.chromium.launch()
-        for name, w, h in (("calendar", 1200, 900), ("phone", 400, 900)):
+        for name, w, h in (("calendar", 1920, 1000), ("wide", 2560, 1200), ("phone", 400, 900)):
             page = br.new_page(viewport={"width": w, "height": h})
             page.goto(url)
             page.wait_for_selector(".day.today")
             page.screenshot(path=str(out / f"{name}.png"), full_page=True)
             print(name, "ok")
+            # nothing may make the page scroll sideways, and every card stays inside the 1180px column
+            over = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+            widest = page.evaluate("Math.max(...[...document.querySelectorAll('#page > *')].map(e => e.getBoundingClientRect().width))")
+            assert over <= 0, f"{name}: page scrolls sideways by {over}px"
+            assert widest <= 1181, f"{name}: a block is {widest}px wide"
             if name == "calendar":  # click through: add a bill on the 15th, then delete it
                 page.click('.day[data-date="2026-06-15"]')
                 page.fill('input[name=name]', "Test bill")

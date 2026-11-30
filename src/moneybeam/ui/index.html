@@ -8,7 +8,8 @@
 :root { --bg:#f5f6f8; --card:#fff; --fg:#1b1f24; --muted:#667085; --line:#dde1e7; --good:#1c8a4a; --bad:#c62828; --accent:#2457d6; --bar:#e6e9ee; color-scheme: light; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#14171b; --card:#1d2127; --fg:#e8eaed; --muted:#9aa3ae; --line:#323843; --good:#4cc47f; --bad:#ff6b6b; --accent:#7aa2ff; --bar:#2a2f38; color-scheme: dark; } }
 * { box-sizing: border-box; } [hidden] { display:none !important; }
-body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.35 system-ui, sans-serif; padding:12px 14px 40px; }
+body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.35 system-ui, sans-serif; padding-block:12px 40px; padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)); }
+#page { max-width:1180px; margin:0 auto; min-width:0; }
 h1 { font-size:20px; margin:0; } h2 { font-size:16px; margin:0 0 8px; }
 header { display:flex; align-items:baseline; gap:10px; margin-bottom:10px; } header small { color:var(--muted); }
 .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:12px; }
@@ -37,6 +38,8 @@ th { color:var(--muted); font-weight:500; font-size:12px; } td.r, th.r { text-al
 .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:6px 0; }
 .two { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px,1fr)); gap:12px; } .two > * { min-width:0; }
 .swatch { width:12px; height:12px; border-radius:3px; display:inline-block; background:var(--c); margin-right:6px; vertical-align:middle; }
+@media (min-width:900px) { #catsacc { grid-template-columns:minmax(0,2fr) minmax(0,3fr); } }
+td input[data-cn] { width:100%; max-width:260px; } td input[data-an] { width:100%; max-width:130px; }
 input[type=color] { padding:0; width:36px; height:30px; }
 #toast { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); background:var(--bad); color:#fff; padding:8px 14px; border-radius:8px; z-index:30; }
 #modal { position:fixed; inset:0; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; z-index:20; padding:10px; }
@@ -52,6 +55,7 @@ input[type=color] { padding:0; width:36px; height:30px; }
 </style>
 </head>
 <body>
+<div id="page">
 <header><h1>moneybeam</h1><small id="ver"></small></header>
 <div class="cards" id="summary"></div>
 <div class="card">
@@ -65,9 +69,10 @@ input[type=color] { padding:0; width:36px; height:30px; }
   <div class="card" id="where"></div>
 </div>
 <div class="card" id="repeats"></div>
-<div class="two">
+<div class="two" id="catsacc">
   <div class="card" id="cats"></div>
   <div class="card" id="accounts"></div>
+</div>
 </div>
 <div id="modal" hidden></div>
 <div id="toast" hidden></div>
