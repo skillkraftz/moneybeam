@@ -33,7 +33,7 @@ DEMO = {
         {"id": "ins", "kind": "bill", "name": "Car insurance", "amount": 540, "start": "2026-06-22", "repeat": "semiannual", "category": "car", "account": "chk"},
         {"id": "movie", "kind": "bill", "name": "Movie night", "amount": 35, "start": "2026-06-13", "repeat": "once", "category": "fun", "account": "chk"},
     ],
-    "goals": {"monthly": 650, "savings": {"label": "Emergency fund", "amount": 6000}},
+    "goals": {"monthly": 650, "saveLabel": "Emergency fund", "saveTarget": 6000},
 }
 
 
@@ -56,28 +56,33 @@ def main():
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         br = pw.chromium.launch()
-        for name, w, h in (("calendar", 1920, 1000), ("wide", 2560, 1200), ("phone", 400, 900)):
-            page = br.new_page(viewport={"width": w, "height": h})
+        for name, w, h, scheme in (("calendar", 1920, 1000, "light"), ("calendar-dark", 1920, 1000, "dark"),
+                                   ("phone", 400, 900, "light")):
+            page = br.new_page(viewport={"width": w, "height": h}, color_scheme=scheme)
             page.goto(url)
-            page.wait_for_selector(".day.today")
+            page.wait_for_selector("#status:not(:has-text('Loading'))")
             page.screenshot(path=str(out / f"{name}.png"), full_page=True)
             print(name, "ok")
-            # nothing may make the page scroll sideways, and every card stays inside the 1180px column
+            # nothing may make the page scroll sideways, and the column stays at 1180px
             over = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
-            widest = page.evaluate("Math.max(...[...document.querySelectorAll('#page > *')].map(e => e.getBoundingClientRect().width))")
+            wide = page.evaluate("document.querySelector('.wrap').clientWidth - 32")
             assert over <= 0, f"{name}: page scrolls sideways by {over}px"
-            assert widest <= 1181, f"{name}: a block is {widest}px wide"
-            if name == "calendar":  # click through: add a bill on the 15th, then delete it
-                page.click('.day[data-date="2026-06-15"]')
-                page.fill('input[name=name]', "Test bill")
-                page.fill('input[name=amount]', "42")
-                page.click("#f button.primary")
-                page.wait_for_selector('.day[data-date="2026-06-15"] .chip')
-                assert "Test bill" in page.inner_text('.day[data-date="2026-06-15"]')
-                page.click('.day[data-date="2026-06-15"] .chip')
-                page.click("#del"); page.click("#del")
-                page.wait_for_function('!document.querySelector(\'.day[data-date="2026-06-15"] .chip\')')
+            assert wide <= 1180.5, f"{name}: column is {wide}px wide"
+            if name == "calendar":  # click through: add a bill from "+ Bill", edit it, delete it (two steps)
+                page.click("#addBill")
+                page.fill("#fName", "Test bill")
+                page.fill("#fAmount", "42")
+                page.fill("#fDate", "2026-06-15")
+                page.click("#saveBtn")
+                cell = page.locator(".cal .day:not(.other)").nth(14)
+                cell.locator(".chip").wait_for()
+                assert "Test bill" in cell.inner_text()
+                cell.locator(".chip").click()
+                page.click("#delBtn"); page.click("#delBtn")
+                page.wait_for_function("document.querySelectorAll('.cal .day:not(.other)')[14].querySelectorAll('.chip').length === 0")
                 print("add/delete in the browser: ok")
+            if name == "phone":  # the agenda replaces the grid
+                assert page.is_visible("#agenda") and not page.is_visible("#cal")
         br.close()
     srv.shutdown()
 

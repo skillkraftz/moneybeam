@@ -79,48 +79,45 @@ def events(items, lo, hi):
     return ev
 
 
-def projection(accounts, items, today, days=365):
-    """Cash balance at the end of each day, today .. today+days.
-    Each cash account starts from its balance on its 'asOf' day; later items move it. Items with no
-    (or an unknown) account move the cash from the oldest cash 'asOf'. SNAP is left out.
-    Returns {"before": cash at the end of yesterday, "days": {iso: balance}, "lowest": {...}, "keep": number}."""
+def projection(accounts, items, today, days=366):
+    """Cash balance at the end of each day, today .. today+days (at least).
+    Each cash account starts from its balance on its 'asOf' day; items after that day move it. Items with
+    no (or an unknown) account move the first cash account. SNAP is left out.
+    "keep" is the smallest cushion so cash never goes below $0: today's end-of-day cash minus the lowest
+    end-of-day cash from today on (0 if cash never falls below today's).
+    Returns {"today": cash at the end of today, "days": {iso: balance}, "lowest": {date, balance}, "keep"},
+    or lowest/keep None when there is no cash account."""
     cash = [a for a in accounts if a.get("kind", "cash") == "cash"]
-    ids = {a["id"] for a in cash}
-    snap_ids = {a["id"] for a in accounts if a.get("kind") == "snap"}
-    hi = today + timedelta(days=days)
+    if not cash:
+        return {"today": 0.0, "days": {}, "lowest": None, "keep": None}
+    kinds = {a["id"]: a.get("kind", "cash") for a in accounts}
     asof = {a["id"]: parse(a["asOf"]) for a in cash}
-    oldest = min(asof.values(), default=today)
-    lo = min([oldest, today] + list(asof.values()))
-    ev = events(items, lo, hi)
-    delta = defaultdict(float)  # day -> change that counts after the starting balances
-    base = 0.0
-    for a in cash:
-        base += a["balance"]
-    for d, lst in ev.items():
+    first = min(asof.values())
+    hi = today + timedelta(days=days)
+    delta = defaultdict(float)
+    for d, lst in events(items, first + timedelta(days=1), hi).items():
         for it, amt in lst:
             acc = it.get("account")
-            if acc in snap_ids:
+            if acc not in kinds:
+                acc = cash[0]["id"]
+            if kinds[acc] == "snap" or asof[acc] >= d:
                 continue
-            start = asof[acc] if acc in ids else oldest
-            if d > start:
-                delta[d] += amt
-    # balance at end of day d = base + all deltas up to d; accounts whose asOf is later than d
-    # simply contribute their balance as-is, which `base` already holds.
-    running = base
-    d = lo
-    before = None
+            delta[d] += amt
+    running = sum(a["balance"] for a in cash)
+    d = min(first, today)
+    today_bal = None
     out = {}
     while d <= hi:
-        if d == today:
-            before = running
         running += delta.get(d, 0.0)
+        if d == today:
+            today_bal = running
         if d >= today:
             out[d.isoformat()] = round(running, 2)
         d += timedelta(days=1)
     low_day = min(out, key=lambda k: (out[k], k))
     lowest = {"date": low_day, "balance": out[low_day]}
-    keep = max(0.0, round(before - lowest["balance"], 2))
-    return {"before": round(before, 2), "days": out, "lowest": lowest, "keep": keep}
+    keep = max(0.0, round(today_bal - lowest["balance"], 2))
+    return {"today": round(today_bal, 2), "days": out, "lowest": lowest, "keep": keep}
 
 
 def month_range(year, month):
@@ -147,10 +144,10 @@ def month_summary(items, accounts, year, month):
 
 
 def goal_progress(items, goals, today):
-    """Income-goal targets and what counted deposits brought in today / this week (Mon-Sun) / this month."""
+    """Income-goal targets and what counted deposits brought in today / this week (Sun-Sat) / this month."""
     monthly = float(goals.get("monthly") or 0)
     counted = [i for i in items if i["kind"] == "deposit" and i.get("goal")]
-    week_lo = today - timedelta(days=today.weekday())
+    week_lo = today - timedelta(days=(today.weekday() + 1) % 7)  # weeks run Sunday to Saturday
     month_lo, month_hi = month_range(today.year, today.month)
 
     def total(lo, hi):
@@ -164,8 +161,8 @@ def goal_progress(items, goals, today):
 
 
 def repeating(items, accounts, today):
-    """Each repeating entry with its next date and monthly average; plus the average month in/out (cash)."""
-    kinds = account_kinds(accounts)
+    """Each repeating entry with its next date and signed monthly average (deposits first); plus the
+    average month in/out over every repeating entry that has not ended."""
     rows = []
     avg_in = avg_out = 0.0
     for it in items:
@@ -173,16 +170,16 @@ def repeating(items, accounts, today):
         if rep == "once":
             continue
         nxt = occurrences(it, today, today + timedelta(days=800))
-        per_month = round(it["amount"] * REPEATS[rep][1], 2)
-        rows.append({"id": it["id"], "name": it["name"], "kind": it["kind"], "amount": it["amount"],
+        per_month = round(signed(it) * REPEATS[rep][1], 2)
+        rows.append({"id": it["id"], "name": it["name"], "kind": it["kind"], "amount": signed(it),
                      "repeat": rep, "next": nxt[0].isoformat() if nxt else None, "perMonth": per_month,
                      "category": it.get("category", "")})
-        if is_cash(it, kinds) and nxt:  # an ended entry no longer counts
-            if it["kind"] == "deposit":
+        if nxt:  # an ended entry no longer counts
+            if per_month > 0:
                 avg_in += per_month
             else:
-                avg_out += per_month
-    rows.sort(key=lambda r: (r["next"] is None, r["next"] or "", r["name"]))
+                avg_out -= per_month
+    rows.sort(key=lambda r: (r["kind"] != "deposit", r["perMonth"], r["name"]))
     return {"rows": rows, "in": round(avg_in, 2), "out": round(avg_out, 2), "left": round(avg_in - avg_out, 2)}
 
 
@@ -194,8 +191,8 @@ def compute(data, today, year, month):
     grid_hi = last + timedelta(days=(5 - last.weekday()) % 7)
     days = {}
     for d, lst in events(items, grid_lo, grid_hi).items():
-        days[d.isoformat()] = [{"id": it["id"], "amount": amt} for it, amt in lst]
-    proj = projection(accounts, items, today)
+        days[d.isoformat()] = [{"id": it["id"], "amount": amt} for it, amt in sorted(lst, key=lambda e: -e[1])]
+    proj = projection(accounts, items, today, days=max(366, (grid_hi - today).days))
     cash_total = round(sum(a["balance"] for a in accounts if a.get("kind", "cash") == "cash"), 2)
     snap_total = round(sum(a["balance"] for a in accounts if a.get("kind") == "snap"), 2)
     return {
