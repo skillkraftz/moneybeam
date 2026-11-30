@@ -1,0 +1,210 @@
+"""The data file: ~/.local/share/moneybeam/money.json, written atomically.
+Top-level keys are areas: "money" now; a later pantry/kitchen part gets its own key."""
+import json
+import os
+import re
+import tempfile
+import threading
+from datetime import date
+from pathlib import Path
+
+from .model import REPEATS
+
+DEFAULT_PATH = "~/.local/share/moneybeam/money.json"
+AREA = "money"
+KINDS = ("cash", "snap")
+COLLECTIONS = ("items", "categories", "accounts")
+
+
+class Invalid(ValueError):
+    pass
+
+
+class Conflict(ValueError):
+    pass
+
+
+def empty_money():
+    return {"categories": [], "accounts": [], "items": [], "goals": {"monthly": 0, "savings": {"label": "", "amount": 0}}}
+
+
+def has_money(money):
+    return bool(money.get("categories") or money.get("accounts") or money.get("items"))
+
+
+def check_date(s, what):
+    try:
+        date.fromisoformat(s)
+    except (TypeError, ValueError):
+        raise Invalid(f"{what}: not a date (YYYY-MM-DD)") from None
+
+
+def number(v, what):
+    try:
+        n = float(v)
+    except (TypeError, ValueError):
+        raise Invalid(f"{what}: not a number") from None
+    if n != n or n in (float("inf"), float("-inf")):
+        raise Invalid(f"{what}: not a number")
+    return n
+
+
+def slug(name, taken):
+    base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "x"
+    s, n = base, 2
+    while s in taken:
+        s, n = f"{base}-{n}", n + 1
+    return s
+
+
+class Store:
+    def __init__(self, path=DEFAULT_PATH):
+        self.path = Path(path).expanduser()
+        self.lock = threading.RLock()
+
+    def load_all(self):
+        try:
+            return json.loads(self.path.read_text())
+        except FileNotFoundError:
+            return {}
+
+    def money(self):
+        m = self.load_all().get(AREA, {})
+        full = empty_money()
+        full.update(m)
+        return full
+
+    def save_money(self, money):
+        with self.lock:
+            allv = self.load_all()
+            allv[AREA] = money
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".money-", suffix=".tmp")
+            try:
+                with os.fdopen(fd, "w") as f:
+                    json.dump(allv, f, indent=1, ensure_ascii=False)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp, self.path)
+            except BaseException:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+                raise
+
+    # ---- edits (each validates, then saves) ----
+    def upsert(self, coll, obj):
+        if coll not in COLLECTIONS:
+            raise Invalid("unknown collection")
+        with self.lock:
+            m = self.money()
+            rows = m[coll]
+            obj = CLEAN[coll](dict(obj), m)
+            ids = [r["id"] for r in rows]
+            if obj.get("id") in ids:
+                rows[ids.index(obj["id"])] = obj
+            else:
+                obj["id"] = slug(obj.get("id") or obj["name"], set(ids))
+                rows.append(obj)
+            self.save_money(m)
+            return obj
+
+    def delete(self, coll, id_):
+        if coll not in COLLECTIONS:
+            raise Invalid("unknown collection")
+        with self.lock:
+            m = self.money()
+            if coll == "categories" and any(i.get("category") == id_ for i in m["items"]):
+                raise Conflict("this category is still used by an item")
+            if coll == "accounts" and any(i.get("account") == id_ for i in m["items"]):
+                raise Conflict("this account is still used by an item")
+            m[coll] = [r for r in m[coll] if r["id"] != id_]
+            self.save_money(m)
+
+    def set_goals(self, g):
+        with self.lock:
+            m = self.money()
+            sv = g.get("savings") or {}
+            m["goals"] = {"monthly": max(0.0, number(g.get("monthly") or 0, "monthly goal")),
+                          "savings": {"label": str(sv.get("label", "")),
+                                      "amount": max(0.0, number(sv.get("amount") or 0, "savings goal"))}}
+            self.save_money(m)
+            return m["goals"]
+
+    def import_file(self, src, replace=False):
+        """Load categories/accounts/items/goals from a seed file. Refuses to overwrite existing data."""
+        seed = json.loads(Path(src).expanduser().read_text())
+        with self.lock:
+            if has_money(self.money()) and not replace:
+                raise Conflict("there is already data; use --replace to overwrite it")
+            m = empty_money()
+            m["categories"] = [CLEAN["categories"](dict(c), m) for c in seed.get("categories", [])]
+            m["accounts"] = [CLEAN["accounts"](dict(a), m) for a in seed.get("accounts", [])]
+            m["items"] = [CLEAN["items"](dict(i), m) for i in seed.get("items", [])]
+            m["goals"].update({k: v for k, v in seed.get("goals", {}).items() if k in ("monthly", "savings")})
+            self.save_money(m)
+            return {k: len(m[k]) for k in COLLECTIONS}
+
+
+def clean_category(o, m):
+    name = str(o.get("name", "")).strip()
+    if not name:
+        raise Invalid("category: a name is needed")
+    color = str(o.get("color", "#888888"))
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+        raise Invalid("category: color must look like #aabbcc")
+    out = {"name": name, "color": color}
+    if o.get("id"):
+        out["id"] = str(o["id"])
+    return out
+
+
+def clean_account(o, m):
+    name = str(o.get("name", "")).strip()
+    if not name:
+        raise Invalid("account: a name is needed")
+    kind = o.get("kind", "cash")
+    if kind not in KINDS:
+        raise Invalid("account: kind must be cash or snap")
+    asof = o.get("asOf") or date.today().isoformat()
+    check_date(asof, "account updated date")
+    out = {"name": name, "kind": kind, "balance": number(o.get("balance", 0), "balance"), "asOf": asof}
+    if o.get("id"):
+        out["id"] = str(o["id"])
+    return out
+
+
+def clean_item(o, m):
+    name = str(o.get("name", "")).strip()
+    if not name:
+        raise Invalid("item: a name is needed")
+    if o.get("kind") not in ("deposit", "bill"):
+        raise Invalid("item: kind must be deposit or bill")
+    amount = number(o.get("amount"), "amount")
+    if amount < 0:
+        raise Invalid("amount: must not be negative")
+    check_date(o.get("start"), "first date")
+    rep = o.get("repeat", "once")
+    if rep not in REPEATS:
+        raise Invalid("repeat: unknown")
+    end = o.get("end") or None
+    if end:
+        check_date(end, "end date")
+    cat = o.get("category") or ""
+    if cat and cat not in {c["id"] for c in m["categories"]}:
+        raise Invalid("category: unknown")
+    acc = o.get("account") or ""
+    if acc and acc not in {a["id"] for a in m["accounts"]}:
+        raise Invalid("account: unknown")
+    out = {"kind": o["kind"], "name": name, "amount": amount, "start": o["start"], "repeat": rep,
+           "category": cat, "account": acc, "note": str(o.get("note", "")),
+           "goal": bool(o.get("goal")) and o["kind"] == "deposit"}
+    if end:
+        out["end"] = end
+    if o.get("id"):
+        out["id"] = str(o["id"])
+    return out
+
+
+CLEAN = {"categories": clean_category, "accounts": clean_account, "items": clean_item}

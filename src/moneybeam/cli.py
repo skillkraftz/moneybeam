@@ -5,10 +5,50 @@ from pathlib import Path
 from . import __version__
 
 REPO = Path(__file__).resolve().parents[2]
+PORT = 3120
+UNIT = Path("~/.config/systemd/user/moneybeam.service").expanduser()
+UNIT_TEXT = """[Unit]
+Description=moneybeam: the money calendar (web page on 127.0.0.1:{port})
+
+[Service]
+ExecStart={exe} run
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
+"""
+TAILNET_URL = "https://xps-1.tail9babd7.ts.net:8444"  # daybeam uses 8443
+OPERATOR_CMD = "sudo tailscale set --operator=$USER"
+
+
+def sysctl(*args):
+    return subprocess.call(["systemctl", "--user", *args])
+
+
+def install_command():
+    return subprocess.call(["uv", "tool", "install", "--editable", str(REPO), "--force"])
 
 
 def install():
-    return subprocess.call(["uv", "tool", "install", "--editable", str(REPO), "--force"])
+    rc = install_command()
+    return rc or setup_service()
+
+
+def setup_service():
+    exe = Path("~/.local/bin/moneybeam").expanduser()
+    UNIT.parent.mkdir(parents=True, exist_ok=True)
+    UNIT.write_text(UNIT_TEXT.format(exe=exe, port=PORT))
+    sysctl("daemon-reload")
+    rc = sysctl("enable", "moneybeam.service")
+    # always restart: `enable --now` leaves an already running service on the old code
+    return sysctl("restart", "moneybeam.service") or rc
+
+
+def remove():
+    sysctl("disable", "--now", "moneybeam.service")
+    UNIT.unlink(missing_ok=True)
+    return sysctl("daemon-reload")
 
 
 def update():
@@ -16,14 +56,81 @@ def update():
     return rc or install()
 
 
+def run_both(cmd):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        return p.returncode, p.stdout + p.stderr
+    except (OSError, subprocess.SubprocessError) as e:
+        return 127, f"{cmd[0]}: {e!r}"
+
+
+def ui_command(a, call=None):
+    """Where the page is; --tailscale / --off publish/unpublish it on the tailnet (HTTPS 8444, never Funnel)."""
+    call = call or run_both
+    if not (a.tailscale or a.off):
+        print(f"laptop: http://127.0.0.1:{PORT}\nphone (after `moneybeam ui --tailscale`): {TAILNET_URL}")
+        return 0
+    cmd = ["tailscale", "serve", "--https=8444", "off"] if a.off else \
+          ["tailscale", "serve", "--bg", "--https=8444", f"http://127.0.0.1:{PORT}"]
+    rc, out = call(cmd)
+    if rc == 0:
+        print("tailscale serve is off" if a.off else f"on the tailnet (not the internet): {TAILNET_URL}")
+        return 0
+    text = out.lower()
+    if "access denied" in text or "operator" in text or "permission" in text:
+        print(f"tailscale will not let this user change its settings. Run this once, then try again:\n  {OPERATOR_CMD}",
+              file=sys.stderr)
+    else:
+        print(f"tailscale failed ({rc}): {out.strip() or 'no output'}", file=sys.stderr)
+    return 1
+
+
+def run(data_path, port):
+    from .store import Store
+    from .web import serve
+    srv = serve(Store(data_path), port)
+    print(f"moneybeam on http://127.0.0.1:{port}", flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+def do_import(a):
+    from .store import Conflict, Store
+    try:
+        counts = Store(a.data).import_file(a.file, replace=a.replace)
+    except Conflict as e:
+        print(f"not imported: {e}", file=sys.stderr)
+        return 1
+    except (OSError, ValueError, KeyError) as e:
+        print(f"not imported: {e}", file=sys.stderr)
+        return 1
+    print("imported: " + ", ".join(f"{n} {k}" for k, n in counts.items()))
+    return 0
+
+
 def main(argv=None):
+    from .store import DEFAULT_PATH
     ap = argparse.ArgumentParser(prog="moneybeam", description=__doc__)
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd")
     sub.add_parser("version", help="print the version")
-    sub.add_parser("update", help="pull the latest and reinstall")
-    sub.add_parser("install", help="install the command")
+    sub.add_parser("update", help="pull the latest, reinstall, restart the service")
+    sub.add_parser("install", help="install the command and the systemd user service")
+    sub.add_parser("remove", help="stop and remove the systemd user service")
     sub.add_parser("help", help="this list")
+    r = sub.add_parser("run", help="run the web page (what the service runs)")
+    r.add_argument("--port", type=int, default=PORT)
+    r.add_argument("--data", default=DEFAULT_PATH, help="the data file")
+    u = sub.add_parser("ui", help="where the web page is; --tailscale makes it reachable from the phone")
+    u.add_argument("--tailscale", action="store_true", help="publish on the tailnet over HTTPS (port 8444)")
+    u.add_argument("--off", action="store_true", help="stop publishing on the tailnet")
+    i = sub.add_parser("import", help="load a seed JSON file (categories, accounts, items, goals)")
+    i.add_argument("file")
+    i.add_argument("--replace", action="store_true", help="overwrite existing data")
+    i.add_argument("--data", default=DEFAULT_PATH, help="the data file")
     a = ap.parse_args(argv)
     if a.cmd == "version":
         print(__version__)
@@ -31,6 +138,14 @@ def main(argv=None):
         return update()
     elif a.cmd == "install":
         return install()
+    elif a.cmd == "remove":
+        return remove()
+    elif a.cmd == "run":
+        return run(a.data, a.port)
+    elif a.cmd == "ui":
+        return ui_command(a)
+    elif a.cmd == "import":
+        return do_import(a)
     else:
         ap.print_help()
     return 0

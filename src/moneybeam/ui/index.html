@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>moneybeam</title>
+<style>
+:root { --bg:#f5f6f8; --card:#fff; --fg:#1b1f24; --muted:#667085; --line:#dde1e7; --good:#1c8a4a; --bad:#c62828; --accent:#2457d6; --bar:#e6e9ee; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#14171b; --card:#1d2127; --fg:#e8eaed; --muted:#9aa3ae; --line:#323843; --good:#4cc47f; --bad:#ff6b6b; --accent:#7aa2ff; --bar:#2a2f38; color-scheme: dark; } }
+* { box-sizing: border-box; } [hidden] { display:none !important; }
+body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.35 system-ui, sans-serif; padding:12px 14px 40px; }
+h1 { font-size:20px; margin:0; } h2 { font-size:16px; margin:0 0 8px; }
+header { display:flex; align-items:baseline; gap:10px; margin-bottom:10px; } header small { color:var(--muted); }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:12px; }
+.cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:10px; margin-bottom:12px; }
+.cards .card { margin:0; } .cards .lbl { color:var(--muted); font-size:12px; } .cards .val { font-size:22px; font-weight:600; }
+.cards .sub { color:var(--muted); font-size:12px; }
+.good { color:var(--good); } .bad { color:var(--bad); }
+button { font:inherit; padding:7px 12px; border:1px solid var(--line); background:var(--card); color:var(--fg); border-radius:8px; cursor:pointer; }
+button.primary { background:var(--accent); color:#fff; border-color:var(--accent); } button.danger { color:var(--bad); }
+input, select, textarea { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); max-width:100%; }
+.nav { display:flex; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap; } .nav h2 { margin:0 8px; min-width:150px; text-align:center; font-size:18px; }
+.grid { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:4px; }
+.dow { text-align:center; color:var(--muted); font-size:12px; padding:2px; }
+.day { background:var(--card); border:1px solid var(--line); border-radius:6px; min-height:96px; padding:3px; cursor:pointer; overflow:hidden; }
+.day.out { opacity:.45; } .day.today { outline:2px solid var(--accent); }
+.day .n { font-size:12px; color:var(--muted); display:flex; justify-content:space-between; }
+.day .bal { font-size:11px; color:var(--muted); text-align:right; margin-top:2px; } .day .bal.neg { color:var(--bad); font-weight:600; }
+.chip { display:flex; justify-content:space-between; gap:4px; font-size:11px; padding:1px 4px; margin-top:2px; border-radius:4px; border-left:4px solid var(--c); background:color-mix(in srgb, var(--c) 18%, var(--card)); cursor:pointer; }
+.chip span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .chip b { white-space:nowrap; font-weight:600; }
+.chip.dep b { color:var(--good); }
+table { border-collapse:collapse; width:100%; } th, td { text-align:left; padding:5px 6px; border-bottom:1px solid var(--line); vertical-align:middle; }
+th { color:var(--muted); font-weight:500; font-size:12px; } td.r, th.r { text-align:right; }
+.scroll { overflow-x:auto; }
+.bar { background:var(--bar); border-radius:5px; height:10px; overflow:hidden; min-width:60px; } .bar i { display:block; height:100%; background:var(--accent); }
+.prog { display:grid; grid-template-columns:90px 1fr 150px; gap:8px; align-items:center; margin:6px 0; }
+.row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:6px 0; }
+.two { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px,1fr)); gap:12px; } .two > * { min-width:0; }
+.swatch { width:12px; height:12px; border-radius:3px; display:inline-block; background:var(--c); margin-right:6px; vertical-align:middle; }
+input[type=color] { padding:0; width:36px; height:30px; }
+#toast { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); background:var(--bad); color:#fff; padding:8px 14px; border-radius:8px; z-index:30; }
+#modal { position:fixed; inset:0; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; z-index:20; padding:10px; }
+#modal .card { width:min(460px,100%); max-height:95vh; overflow:auto; margin:0; }
+#modal label { display:block; font-size:12px; color:var(--muted); margin-top:8px; } #modal input:not([type=checkbox]), #modal select, #modal textarea { width:100%; }
+.hint { color:var(--muted); font-size:12px; }
+@media (max-width:700px) {
+  .dow { display:none; } .grid { display:block; }
+  .day { display:flex; gap:8px; min-height:0; margin-bottom:4px; padding:6px; } .day.out { display:none; }
+  .day .n { flex:0 0 62px; display:block; font-size:13px; } .day .mid { flex:1; min-width:0; } .day .bal { text-align:left; }
+  .chip { font-size:13px; padding:3px 6px; } .prog { grid-template-columns:70px 1fr; } .prog .nums { grid-column:1/-1; }
+}
+</style>
+</head>
+<body>
+<header><h1>moneybeam</h1><small id="ver"></small></header>
+<div class="cards" id="summary"></div>
+<div class="card">
+  <div class="nav"><button id="prev">&#9664; Prev</button><h2 id="monthname"></h2><button id="next">Next &#9654;</button><button id="today">Today</button><button class="primary" id="addbtn">+ Add</button></div>
+  <div class="grid" id="dows"></div>
+  <div class="grid" id="grid"></div>
+  <div class="hint">Tap a day to add something on it; tap a chip to edit it. Small numbers are the projected cash at the end of that day.</div>
+</div>
+<div class="two">
+  <div class="card" id="goals"></div>
+  <div class="card" id="where"></div>
+</div>
+<div class="card" id="repeats"></div>
+<div class="two">
+  <div class="card" id="cats"></div>
+  <div class="card" id="accounts"></div>
+</div>
+<div id="modal" hidden></div>
+<div id="toast" hidden></div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S = null, month = null; // month = "YYYY-MM"
+const MN = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const money = (n, sign) => { const a = Math.abs(n), s = a.toLocaleString('en-US', {minimumFractionDigits: a % 1 ? 2 : 0, maximumFractionDigits: 2});
+  return (n < 0 ? '−' : sign ? '+' : '') + '$' + s; };
+const iso = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+const fromIso = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const pct = (a, b) => b > 0 ? Math.max(0, Math.min(100, a / b * 100)) : 0;
+
+async function api(method, path, body) {
+  const r = await fetch(path, {method, headers: {'Content-Type':'application/json'}, body: body ? JSON.stringify(body) : undefined});
+  const j = await r.json();
+  if (!r.ok) { toast(j.error || 'failed'); throw new Error(j.error); }
+  return j;
+}
+let tt;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 4000); }
+async function load() {
+  S = await (await fetch('/api/state' + (month ? '?month=' + month : ''))).json();
+  month = S.year + '-' + String(S.monthNum).padStart(2,'0');
+  render();
+}
+const cat = id => S.data.categories.find(c => c.id === id);
+const item = id => S.data.items.find(i => i.id === id);
+
+function render() {
+  $('#ver').textContent = 'v' + S.version;
+  $('#monthname').textContent = MN[S.monthNum-1] + ' ' + S.year;
+  renderSummary(); renderGrid(); renderGoals(); renderWhere(); renderRepeats(); renderCats(); renderAccounts();
+}
+function renderSummary() {
+  const m = S.month, lo = S.lowest, need = S.keep;
+  const card = (l, v, sub, cls='') => `<div class="card"><div class="lbl">${l}</div><div class="val ${cls}">${v}</div><div class="sub">${sub||''}</div></div>`;
+  $('#summary').innerHTML =
+    card('Money coming in', money(m.in), MN[S.monthNum-1] + ', cash', 'good') +
+    card('Money going out', money(-m.out), MN[S.monthNum-1] + ', cash') +
+    card('Left over', money(m.left), 'in minus out', m.left < 0 ? 'bad' : 'good') +
+    card('Lowest in 12 months', money(lo.balance), fromIso(lo.date).toDateString().slice(4), lo.balance < 0 ? 'bad' : '') +
+    card('Keep on hand', money(need), 'smallest cushion so cash never goes below $0') +
+    card('Cash now', money(S.cash), 'SNAP ' + money(S.snap));
+}
+function renderGrid() {
+  $('#dows').innerHTML = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d => `<div class="dow">${d}</div>`).join('');
+  let h = '', d = fromIso(S.gridStart); const end = fromIso(S.gridEnd);
+  for (; d <= end; d.setDate(d.getDate() + 1)) {
+    const k = iso(d), out = d.getMonth() + 1 !== S.monthNum, bal = S.balances[k];
+    const chips = (S.days[k] || []).map(e => { const it = item(e.id), c = cat(it.category);
+      return `<div class="chip ${it.kind === 'deposit' ? 'dep' : ''}" style="--c:${c ? c.color : '#888'}" data-edit="${esc(it.id)}"><span>${esc(it.name)}</span><b>${money(e.amount, true)}</b></div>`; }).join('');
+    h += `<div class="day ${out ? 'out' : ''} ${k === S.today ? 'today' : ''}" data-date="${k}"><div class="n"><span>${d.getDate()}</span><span class="wd" style="display:none"></span></div><div class="mid">${chips}` +
+      (bal !== undefined ? `<div class="bal ${bal < 0 ? 'neg' : ''}">${money(bal)}</div>` : '') + `</div></div>`;
+  }
+  $('#grid').innerHTML = h;
+  document.querySelectorAll('#grid .day .n').forEach(n => { const dt = fromIso(n.parentNode.dataset.date);
+    n.querySelector('.wd').textContent = dt.toLocaleDateString('en-US', {weekday: 'short'}); });
+  if (matchMedia('(max-width:700px)').matches) document.querySelectorAll('.wd').forEach(w => w.style.display = 'block');
+}
+function renderGoals() {
+  const g = S.data.goals, p = S.goalsProgress, sv = g.savings || {label:'', amount:0};
+  const prog = (l, x) => `<div class="prog"><span>${l}</span><div class="bar"><i style="width:${pct(x.got, x.target)}%"></i></div><span class="nums">${money(x.got)} of ${money(x.target)}</span></div>`;
+  $('#goals').innerHTML = `<h2>Goals</h2>
+    <div class="row">Extra income I want per month: <input id="gmonthly" type="number" min="0" step="1" value="${g.monthly || 0}" style="width:100px"></div>
+    <div class="hint">That is ${money(p.weekly.target)} a week and ${money(p.daily.target)} a day. Only deposits marked "counts toward my income goal" count.</div>
+    ${prog('Today', p.daily)}${prog('This week', p.weekly)}${prog('This month', p.monthly)}
+    <div class="row" style="margin-top:14px">Savings goal: <input id="glabel" placeholder="what for" value="${esc(sv.label)}" style="width:140px"> <input id="gamount" type="number" min="0" step="1" value="${sv.amount || 0}" style="width:100px"></div>
+    <div class="prog"><span>${esc(sv.label || 'Savings')}</span><div class="bar"><i style="width:${pct(S.cash, sv.amount)}%"></i></div><span class="nums">${money(S.cash)} of ${money(sv.amount || 0)}</span></div>`;
+  const save = () => api('POST', '/api/goals', {monthly: +$('#gmonthly').value || 0, savings: {label: $('#glabel').value, amount: +$('#gamount').value || 0}}).then(load);
+  ['#gmonthly', '#glabel', '#gamount'].forEach(s => $(s).onchange = save);
+}
+function renderWhere() {
+  const w = S.month.where, max = w.length ? w[0].total : 0;
+  $('#where').innerHTML = `<h2>Where it goes (${MN[S.monthNum-1]} bills)</h2>` + (w.length ? `<div class="scroll"><table>` + w.map(r => { const c = cat(r.category);
+    return `<tr><td><span class="swatch" style="--c:${c ? c.color : '#888'}"></span>${esc(c ? c.name : 'No category')}</td><td style="width:35%"><div class="bar"><i style="width:${pct(r.total, max)}%;background:${c ? c.color : '#888'}"></i></div></td><td class="r">${money(r.total)}</td></tr>`; }).join('') + `</table></div>` : '<div class="hint">No bills this month.</div>');
+}
+function renderRepeats() {
+  const r = S.repeating;
+  $('#repeats').innerHTML = `<h2>Everything that repeats</h2><div class="scroll"><table><tr><th>Name</th><th>Repeats</th><th>Next</th><th class="r">Amount</th><th class="r">Per month, on average</th></tr>` +
+    r.rows.map(x => `<tr><td><a href="#" data-edit="${esc(x.id)}">${esc(x.name)}</a></td><td>${esc(S.repeats[x.repeat])}</td><td>${x.next ? fromIso(x.next).toDateString().slice(4) : 'ended'}</td><td class="r ${x.kind === 'deposit' ? 'good' : ''}">${money(x.kind === 'deposit' ? x.amount : -x.amount, true)}</td><td class="r">${money(x.perMonth)}</td></tr>`).join('') +
+    `</table></div><p><b>Average month (cash):</b> <span class="good">${money(r.in, true)} in</span>, ${money(-r.out)} out, <b class="${r.left < 0 ? 'bad' : 'good'}">${money(r.left)} left</b></p>`;
+}
+function renderCats() {
+  $('#cats').innerHTML = `<h2>Categories</h2><div class="scroll"><table>` + S.data.categories.map(c =>
+    `<tr><td><input type="color" value="${c.color}" data-cc="${esc(c.id)}"></td><td><input value="${esc(c.name)}" data-cn="${esc(c.id)}"></td><td><button class="danger" data-cdel="${esc(c.id)}">Delete</button></td></tr>`).join('') +
+    `</table></div><div class="row"><input type="color" id="newcc" value="#4477cc"><input id="newcn" placeholder="new category"><button id="newcadd">Add</button></div><div class="hint">A category can be deleted once nothing uses it.</div>`;
+}
+function renderAccounts() {
+  $('#accounts').innerHTML = `<h2>Accounts</h2><div class="scroll"><table><tr><th>Name</th><th>Kind</th><th>Balance</th><th>Updated</th><th></th></tr>` + S.data.accounts.map(a =>
+    `<tr><td><input value="${esc(a.name)}" data-an="${esc(a.id)}" style="width:110px"></td><td><select data-ak="${esc(a.id)}"><option value="cash" ${a.kind==='cash'?'selected':''}>cash</option><option value="snap" ${a.kind==='snap'?'selected':''}>SNAP</option></select></td>` +
+    `<td><input type="number" step="0.01" value="${a.balance}" data-ab="${esc(a.id)}" style="width:100px"></td><td><input type="date" value="${a.asOf}" data-ad="${esc(a.id)}"></td><td><button class="danger" data-adel="${esc(a.id)}">Remove</button></td></tr>`).join('') +
+    `</table></div><p><b>Cash total: ${money(S.cash)}</b> &nbsp; SNAP: <b>${money(S.snap)}</b></p>
+    <div class="row"><input id="newan" placeholder="new account" style="width:120px"><select id="newak"><option value="cash">cash</option><option value="snap">SNAP</option></select><input id="newab" type="number" step="0.01" placeholder="balance" style="width:100px"><button id="newaadd">Add</button></div>
+    <div class="hint">Typing a new balance stamps today's date.</div>`;
+}
+
+// ---- add / edit dialog ----
+function openItem(it, date) {
+  const isNew = !it;
+  it = it || {kind: 'bill', name: '', amount: '', start: date || S.today, repeat: 'once', end: '', category: '', account: S.data.accounts.find(a => a.kind === 'cash')?.id || '', note: '', goal: false};
+  const opts = (list, sel, blank) => (blank ? `<option value="">${blank}</option>` : '') + list.map(([v, l]) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  const m = $('#modal'); m.hidden = false;
+  m.innerHTML = `<form class="card" id="f"><h2>${isNew ? 'Add' : 'Edit'}</h2>
+    <label>Type</label><select name="kind"><option value="bill" ${it.kind==='bill'?'selected':''}>Bill (money out)</option><option value="deposit" ${it.kind==='deposit'?'selected':''}>Deposit (money in)</option></select>
+    <label>Name</label><input name="name" required value="${esc(it.name)}">
+    <label>Amount</label><input name="amount" type="number" step="0.01" min="0" required value="${it.amount}">
+    <label>First date</label><input name="start" type="date" required value="${it.start}">
+    <label>Repeat</label><select name="repeat">${opts(Object.entries(S.repeats), it.repeat)}</select>
+    <label>Ends on (optional)</label><input name="end" type="date" value="${it.end || ''}">
+    <label>Category</label><select name="category">${opts(S.data.categories.map(c => [c.id, c.name]), it.category, '(none)')}</select>
+    <label>Account</label><select name="account">${opts(S.data.accounts.map(a => [a.id, a.name]), it.account, '(none, counts as cash)')}</select>
+    <label>Note</label><textarea name="note" rows="2">${esc(it.note)}</textarea>
+    <label id="goalrow"><input type="checkbox" name="goal" ${it.goal ? 'checked' : ''}> counts toward my income goal</label>
+    ${isNew ? '' : '<div class="hint">Changes apply to every repeat of this entry.</div>'}
+    <div class="row" style="margin-top:12px"><button class="primary">Save</button><button type="button" id="cancel">Cancel</button>${isNew ? '' : '<button type="button" class="danger" id="del">Delete</button>'}</div></form>`;
+  const f = $('#f'), sync = () => $('#goalrow').style.display = f.kind.value === 'deposit' ? '' : 'none';
+  f.kind.onchange = sync; sync();
+  $('#cancel').onclick = () => m.hidden = true;
+  if (!isNew) $('#del').onclick = async () => { if ($('#del').dataset.sure) { await api('DELETE', '/api/items/' + it.id); m.hidden = true; load(); } else { $('#del').dataset.sure = 1; $('#del').textContent = 'Really delete?'; } };
+  f.onsubmit = async e => { e.preventDefault();
+    const o = {id: it.id, kind: f.kind.value, name: f.name.value, amount: f.amount.value, start: f.start.value, repeat: f.repeat.value, end: f.end.value, category: f.category.value, account: f.account.value, note: f.note.value, goal: f.goal.checked};
+    try { await api('POST', '/api/items', o); m.hidden = true; load(); } catch (_) {} };
+}
+
+// ---- clicks and edits ----
+document.addEventListener('click', async e => {
+  const t = e.target;
+  const ed = t.closest('[data-edit]');
+  if (ed) { e.preventDefault(); e.stopPropagation(); return openItem(item(ed.dataset.edit)); }
+  const day = t.closest('.day');
+  if (day) return openItem(null, day.dataset.date);
+  if (t.dataset.cdel) { try { await api('DELETE', '/api/categories/' + t.dataset.cdel); load(); } catch (_) {} }
+  if (t.dataset.adel) { try { await api('DELETE', '/api/accounts/' + t.dataset.adel); load(); } catch (_) {} }
+  if (t.id === 'newcadd' && $('#newcn').value.trim()) { await api('POST', '/api/categories', {name: $('#newcn').value, color: $('#newcc').value}); load(); }
+  if (t.id === 'newaadd' && $('#newan').value.trim()) { await api('POST', '/api/accounts', {name: $('#newan').value, kind: $('#newak').value, balance: $('#newab').value || 0, asOf: S.today}); load(); }
+});
+document.addEventListener('change', async e => {
+  const t = e.target, d = t.dataset;
+  const acc = id => S.data.accounts.find(a => a.id === id);
+  if (d.cc || d.cn) { const c = {...cat(d.cc || d.cn)}; if (d.cc) c.color = t.value; else c.name = t.value; try { await api('POST', '/api/categories', c); } catch (_) {} load(); }
+  const a = d.an || d.ak || d.ab || d.ad;
+  if (a) { const o = {...acc(a)};
+    if (d.an) o.name = t.value; if (d.ak) o.kind = t.value; if (d.ad) o.asOf = t.value;
+    if (d.ab) { o.balance = t.value; o.asOf = S.today; }
+    try { await api('POST', '/api/accounts', o); } catch (_) {} load(); }
+});
+const shift = n => { const [y, m] = month.split('-').map(Number), d = new Date(y, m - 1 + n, 1); month = iso(d).slice(0, 7); load(); };
+$('#prev').onclick = () => shift(-1); $('#next').onclick = () => shift(1);
+$('#today').onclick = () => { month = null; load(); };
+$('#addbtn').onclick = () => openItem(null, S.today);
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal') e.target.hidden = true; });
+addEventListener('resize', () => S && renderGrid());
+load();
+</script>
+</body>
+</html>
