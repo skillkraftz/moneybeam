@@ -25,7 +25,28 @@ class Conflict(ValueError):
 
 
 def empty_money():
-    return {"categories": [], "accounts": [], "items": [], "goals": {"monthly": 0, "savings": {"label": "", "amount": 0}}}
+    return {"categories": [], "accounts": [], "items": [], "goals": {"monthly": 0, "saveTarget": 0, "saveLabel": ""}}
+
+
+GOAL_KEYS = ("monthly", "saveTarget", "saveLabel")
+
+
+def migrate(m):
+    """Bring older files up to date in memory (the next write saves them): goals.savings{label,amount}
+    became saveLabel/saveTarget, and accounts got an 'order'. Nothing is dropped."""
+    g = dict(m.get("goals") or {})
+    sv = g.pop("savings", None)
+    for k, v in (("monthly", 0), ("saveTarget", 0), ("saveLabel", "")):
+        g.setdefault(k, v)
+    if isinstance(sv, dict):
+        if not g["saveTarget"]:
+            g["saveTarget"] = sv.get("amount", 0)
+        if not g["saveLabel"]:
+            g["saveLabel"] = sv.get("label", "")
+    m["goals"] = g
+    for i, a in enumerate(m.get("accounts", [])):
+        a.setdefault("order", i)
+    return m
 
 
 def has_money(money):
@@ -72,7 +93,7 @@ class Store:
         m = self.load_all().get(AREA, {})
         full = empty_money()
         full.update(m)
-        return full
+        return migrate(full)
 
     def save_money(self, money):
         with self.lock:
@@ -125,10 +146,9 @@ class Store:
     def set_goals(self, g):
         with self.lock:
             m = self.money()
-            sv = g.get("savings") or {}
             m["goals"] = {"monthly": max(0.0, number(g.get("monthly") or 0, "monthly goal")),
-                          "savings": {"label": str(sv.get("label", "")),
-                                      "amount": max(0.0, number(sv.get("amount") or 0, "savings goal"))}}
+                          "saveTarget": max(0.0, number(g.get("saveTarget") or 0, "savings goal")),
+                          "saveLabel": str(g.get("saveLabel") or "")}
             self.save_money(m)
             return m["goals"]
 
@@ -140,9 +160,11 @@ class Store:
                 raise Conflict("there is already data; use --replace to overwrite it")
             m = empty_money()
             m["categories"] = [CLEAN["categories"](dict(c), m) for c in seed.get("categories", [])]
-            m["accounts"] = [CLEAN["accounts"](dict(a), m) for a in seed.get("accounts", [])]
+            m["accounts"] = [CLEAN["accounts"](dict(a, order=a.get("order", i)), m)
+                             for i, a in enumerate(seed.get("accounts", []))]
             m["items"] = [CLEAN["items"](dict(i), m) for i in seed.get("items", [])]
-            m["goals"].update({k: v for k, v in seed.get("goals", {}).items() if k in ("monthly", "savings")})
+            m["goals"].update({k: v for k, v in seed.get("goals", {}).items() if k in GOAL_KEYS or k == "savings"})
+            migrate(m)
             self.save_money(m)
             return {k: len(m[k]) for k in COLLECTIONS}
 
@@ -169,7 +191,8 @@ def clean_account(o, m):
         raise Invalid("account: kind must be cash or snap")
     asof = o.get("asOf") or date.today().isoformat()
     check_date(asof, "account updated date")
-    out = {"name": name, "kind": kind, "balance": number(o.get("balance", 0), "balance"), "asOf": asof}
+    out = {"name": name, "kind": kind, "balance": number(o.get("balance", 0), "balance"), "asOf": asof,
+           "order": int(number(o.get("order", len(m["accounts"])), "order"))}
     if o.get("id"):
         out["id"] = str(o["id"])
     return out

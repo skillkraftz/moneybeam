@@ -1,6 +1,7 @@
 ---
 id: 2026-11-30-money-calendar-v1
-status: implemented
+status: superseded
+collapsed_into: 2026-11-30-reference-page-port
 prs: []
 topic: moneybeam
 ---

@@ -74,7 +74,7 @@ def test_projection_day_by_day_and_snap_excluded():
         item(id="food", kind="deposit", amount=300, start="2026-06-02", repeat="monthly", account="snap"),
     ]
     p = projection(ACCOUNTS, items, D("2026-06-01"), days=40)
-    assert p["before"] == 1500  # end of the day before the start... balances are of 06-01
+    assert p["today"] == 1500
     assert p["days"]["2026-06-01"] == 1500
     assert p["days"]["2026-06-02"] == 1500  # SNAP deposit ignored
     assert p["days"]["2026-06-03"] == 2500
@@ -86,7 +86,7 @@ def test_projection_starts_from_asof_even_when_old():
     # balance was typed on 06-01; the 06-03 deposit already happened by "today" 06-10 and is counted
     items = [item(id="pay", kind="deposit", amount=1000, start="2026-06-03", repeat="once")]
     p = projection(ACCOUNTS, items, D("2026-06-10"), days=3)
-    assert p["before"] == 2500
+    assert p["today"] == 2500
     assert p["days"]["2026-06-10"] == 2500
     # an item on the asOf day itself is already inside the typed balance
     items = [item(id="pay", kind="deposit", amount=1000, start="2026-06-01", repeat="once")]
@@ -163,6 +163,32 @@ def test_repeating_table():
     r = repeating(items, ACCOUNTS, D("2026-06-10"))
     names = {x["id"]: x for x in r["rows"]}
     assert "c" not in names
-    assert names["b"]["next"] == "2026-07-15" and names["b"]["perMonth"] == 100
+    assert names["b"]["next"] == "2026-07-15" and names["b"]["perMonth"] == -100
     assert names["d"]["next"] is None
-    assert (r["in"], r["out"], r["left"]) == (1200, 100, 1100)
+    assert (r["in"], r["out"], r["left"]) == (1200, 100, 1100)  # the ended entry is left out
+    assert [x["id"] for x in r["rows"]][0] == "a"  # deposits first
+
+
+def test_keep_counts_from_the_end_of_today():
+    # today's own entries are already in "cash now": they do not add to the cushion
+    items = [item(id="car", amount=400, start="2026-06-01", repeat="once"),  # on the asOf day: already in the balance
+             item(id="today", amount=300, start="2026-06-02", repeat="once"),
+             item(id="later", amount=100, start="2026-06-04", repeat="once")]
+    p = projection(ACCOUNTS, items, D("2026-06-02"), days=10)
+    assert p["today"] == 1200  # 1500 - 300 on the 2nd (the 1st is inside the typed balance)
+    assert p["keep"] == 100
+
+
+def test_no_account_means_the_first_cash_account_and_no_cash_means_no_numbers():
+    items = [item(id="a", kind="deposit", amount=50, start="2026-06-03", repeat="once", account="")]
+    p = projection(ACCOUNTS, items, D("2026-06-05"), days=1)
+    assert p["days"]["2026-06-05"] == 1550
+    snap_only = [ACCOUNTS[2]]
+    p = projection(snap_only, items, D("2026-06-05"), days=1)
+    assert p["lowest"] is None and p["keep"] is None
+
+
+def test_goal_week_runs_sunday_to_saturday():
+    items = [item(id="gig", kind="deposit", amount=100, start="2026-06-07", repeat="once", goal=True)]  # a Sunday
+    assert goal_progress(items, {"monthly": 650}, D("2026-06-10"))["weekly"]["got"] == 100
+    assert goal_progress(items, {"monthly": 650}, D("2026-06-06"))["weekly"]["got"] == 0  # the Saturday before

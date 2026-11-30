@@ -8,9 +8,9 @@ Money calendar: when money lands, when bills drop, what to keep on hand
 - Setup: `hyperbeam moneybeam install` (installs the command and the systemd user service `moneybeam.service`). Run by hand: `uv run moneybeam run --data FILE --port N`. Test: `hyperbeam moneybeam test` (in the lab).
 - Version, update and help are built in: `hyperbeam moneybeam version|update|help` and `moneybeam version|update|install|remove|help|run|ui|import`.
 - What it is: a local web page (127.0.0.1:3120) with a month calendar of deposits and bills, a 12-month cash projection, "keep on hand", goals, categories and accounts. Phone: `moneybeam ui --tailscale` (HTTPS 8444).
-- Layout: `src/moneybeam/model.py` (repeat rules, projection, sums: pure functions), `store.py` (data file, validation, import), `web.py` (HTTP + JSON API), `ui/index.html` (the page, vanilla JS), `cli.py`.
+- Layout: `src/moneybeam/model.py` (repeat rules, projection, sums: pure functions), `store.py` (data file, validation, import), `web.py` (HTTP + JSON API), `ui/index.html` (the page: a port of the claude.ai Money Calendar page, vanilla JS, Google Fonts with fallbacks, light and dark; its numbers come from `/api/state`), `cli.py`.
 - Data: `~/.local/share/moneybeam/money.json`, outside the repo, top-level key per area (`money` now). The user's own numbers never go in the repo; tests use made-up data and a temp HOME. `MONEYBEAM_TODAY=YYYY-MM-DD` fixes the date for the server (screenshots, tests).
-- Screenshots with made-up data: `hyperbeam lab run --dir . --collect docs/img -- uv run --with playwright python scripts/demo_shot.py docs/img` (chromium installed once with `python -m playwright install chromium`); it also clicks through add/delete.
+- Screenshots with made-up data: `hyperbeam lab run --dir . --collect docs/img -- uv run --with playwright python scripts/demo_shot.py docs/img` (chromium installed once with `python -m playwright install chromium`); it shoots 1920px light, 1920px dark and 400px and clicks through add/delete.
 
 ## Exceptions to hyperbeam rules
 (none)

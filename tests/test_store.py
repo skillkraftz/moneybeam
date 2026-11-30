@@ -94,7 +94,30 @@ def test_api_end_to_end(tmp_path, seed, monkeypatch):
         with pytest.raises(urllib.error.HTTPError) as e:
             urllib.request.urlopen(req)
         assert e.value.code == 400
-        assert b"moneybeam" in urllib.request.urlopen(base + "/").read()
+        assert b"Money Calendar" in urllib.request.urlopen(base + "/").read()
         assert urllib.request.urlopen(base + "/version").read()
     finally:
         srv.shutdown()
+
+
+def test_old_file_is_migrated_on_load_without_losing_anything(tmp_path):
+    data = tmp_path / "money.json"
+    data.write_text(json.dumps({"pantry": {"x": 1}, "money": {
+        "categories": [{"id": "work", "name": "Work", "color": "#112233"}],
+        "accounts": [{"id": "chk", "name": "Checking", "kind": "cash", "balance": 5, "asOf": "2026-06-01"}],
+        "items": [], "goals": {"monthly": 650, "savings": {"label": "Trip", "amount": 900}}}}))
+    m = Store(data).money()
+    assert m["goals"] == {"monthly": 650, "saveTarget": 900, "saveLabel": "Trip"}
+    assert m["accounts"][0]["order"] == 0 and m["accounts"][0]["balance"] == 5
+    s = Store(data)
+    s.set_goals({"monthly": 700, "saveTarget": 1000, "saveLabel": "Car"})
+    assert json.loads(data.read_text())["pantry"] == {"x": 1}
+    assert s.money()["goals"] == {"monthly": 700, "saveTarget": 1000, "saveLabel": "Car"}
+
+
+def test_import_with_old_style_savings_goal(tmp_path):
+    seed = tmp_path / "s.json"
+    seed.write_text(json.dumps({**SEED, "goals": {"monthly": 650, "savings": {"label": "Trip", "amount": 900}}}))
+    s = Store(tmp_path / "m.json")
+    s.import_file(seed)
+    assert s.money()["goals"] == {"monthly": 650, "saveTarget": 900, "saveLabel": "Trip"}
