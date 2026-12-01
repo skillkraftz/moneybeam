@@ -1,4 +1,5 @@
 """The web page and its JSON API, on 127.0.0.1 only (`moneybeam ui --tailscale` shares it with the phone)."""
+import hashlib
 import json
 import os
 from urllib.parse import parse_qs
@@ -7,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import __version__
+from . import history
 from .model import REPEATS, compute, effective_items, find_scenario, timeline, total_series, ui_items, visible_actuals, group_of
 from .store import COLLECTIONS, Conflict, Invalid
 
@@ -71,8 +73,8 @@ def make_handler(store):
                         {k: sc[k] for k in ("id", "name", "from", "created")} for sc in data["scenarios"]])
                     shown.pop("actuals")
                     mine = {a["id"] for a in data["accounts"] if not group or group_of(a) == group}
-                    out["actuals"] = visible_actuals(data, out["gridStart"], out["gridEnd"], group)
                     shown["imports"] = [b for b in data["imports"] if b["account"] in mine]
+                    out["actualsKey"] = hashlib.md5(json.dumps(data["actuals"], sort_keys=True).encode()).hexdigest()[:12]
                     out.update({"data": shown, "repeats": {k: v[0] for k, v in REPEATS.items()},
                                 "year": y, "monthNum": m, "version": __version__})
                     return out
@@ -90,10 +92,12 @@ def make_handler(store):
                 def tl():
                     data = store.money()
                     sid = q.get("scenario") if find_scenario(data, q.get("scenario")) else None
-                    out = timeline(data["accounts"], effective_items(data, sid), today(), group=group)
+                    hist = history.build(data)
+                    out = timeline(data["accounts"], effective_items(data, sid), today(), group=group, hist=hist)
+                    out["covered"] = hist["cov"] if hist else {}
                     out["scenario"] = sid
                     if sid:  # the plan's Total, to draw next to the scenario's
-                        plan = timeline(data["accounts"], data["items"], today(), group=group)
+                        plan = timeline(data["accounts"], data["items"], today(), group=group, hist=hist)
                         out["plan"] = {"startTotal": plan["startTotal"], "series": total_series(plan)}
                     return out
                 return self.guarded(tl)

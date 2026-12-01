@@ -374,6 +374,8 @@ def clean_actual(o, m):
         raise Invalid("description: needed")
     out = {"date": o["date"], "amount": amount, "account": acc, "description": desc, "category": cat,
            "source": "manual", "fp": fingerprint(acc, o["date"], amount, desc), "note": str(o.get("note") or "")}
+    if o.get("transfer"):
+        out["transfer"] = True  # "this is a transfer": covers a pair whose other side is not imported
     if o.get("id"):
         out["id"] = str(o["id"])
     return out
