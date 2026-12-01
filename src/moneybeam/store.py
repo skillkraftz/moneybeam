@@ -6,10 +6,11 @@ import re
 import shutil
 import tempfile
 import threading
+import copy
 from datetime import date, datetime
 from pathlib import Path
 
-from .model import DEFAULT_GROUP, REPEATS
+from .model import DEFAULT_GROUP, REPEATS, find_scenario
 
 DEFAULT_PATH = "~/.local/share/moneybeam/money.json"
 AREA = "money"
@@ -27,7 +28,8 @@ class Conflict(ValueError):
 
 
 def empty_money():
-    return {"categories": [], "accounts": [], "items": [], "goals": {"monthly": 0, "saveTarget": 0, "saveLabel": ""}}
+    return {"categories": [], "accounts": [], "items": [], "scenarios": [],
+            "goals": {"monthly": 0, "saveTarget": 0, "saveLabel": ""}}
 
 
 GOAL_KEYS = ("monthly", "saveTarget", "saveLabel")
@@ -36,7 +38,8 @@ GOAL_KEYS = ("monthly", "saveTarget", "saveLabel")
 def migrate(m):
     """Bring older files up to date in memory (the next write saves them): goals.savings{label,amount}
     became saveLabel/saveTarget, accounts got an 'order', kind 'cash' became 'checking', and accounts got a
-    'group' (Personal) and 'inOnly' (false). Nothing is dropped."""
+    'group' (Personal) and 'inOnly' (false), and the file got 'scenarios' ([]). Nothing is dropped."""
+    m["scenarios"] = list(m.get("scenarios") or [])
     g = dict(m.get("goals") or {})
     sv = g.pop("savings", None)
     for k, v in (("monthly", 0), ("saveTarget", 0), ("saveLabel", "")):
@@ -58,10 +61,15 @@ def migrate(m):
 
 def is_old(m):
     """True when a raw money dict is in an older format than migrate() produces."""
-    if "savings" in (m.get("goals") or {}):
+    if "savings" in (m.get("goals") or {}) or (m and "scenarios" not in m):
         return True
     return any(a.get("kind", "cash") == "cash" or "order" not in a or "group" not in a or "inOnly" not in a
                for a in m.get("accounts", []))
+
+
+def all_items(m):
+    """Every item in the file: the profile's and every scenario's."""
+    return list(m["items"]) + [i for sc in m["scenarios"] for i in sc["items"]]
 
 
 def has_money(money):
@@ -133,32 +141,96 @@ class Store:
                 raise
 
     # ---- edits (each validates, then saves) ----
-    def upsert(self, coll, obj):
+    def upsert(self, coll, obj, scenario=None):
+        """Add or replace one row. With a scenario, an item goes into that scenario only (never the profile);
+        categories and accounts are shared, so a scenario makes no difference to them."""
         if coll not in COLLECTIONS:
             raise Invalid("unknown collection")
         with self.lock:
             m = self.money()
-            rows = m[coll]
+            sc = self.scenario_of(m, scenario) if coll == "items" and scenario else None
+            rows = sc["items"] if sc else m[coll]
             obj = CLEAN[coll](dict(obj), m)
             ids = [r["id"] for r in rows]
             if obj.get("id") in ids:
                 rows[ids.index(obj["id"])] = obj
             else:
-                obj["id"] = slug(obj.get("id") or obj["name"], set(ids))
+                want = obj.get("id")
+                if sc and want in {i["id"] for i in m["items"]}:
+                    obj["id"] = want  # a plan item taken over by the scenario keeps its id
+                else:  # a new id never clashes with the plan's or any scenario's
+                    taken = set(ids) | {i["id"] for i in all_items(m)} if coll == "items" else set(ids)
+                    obj["id"] = slug(want or obj["name"], taken)
                 rows.append(obj)
             self.save_money(m)
             return obj
 
-    def delete(self, coll, id_):
+    def delete(self, coll, id_, scenario=None):
         if coll not in COLLECTIONS:
             raise Invalid("unknown collection")
         with self.lock:
             m = self.money()
-            if coll == "categories" and any(i.get("category") == id_ for i in m["items"]):
+            if coll == "items" and scenario:
+                sc = self.scenario_of(m, scenario)
+                sc["items"] = [r for r in sc["items"] if r["id"] != id_]
+                self.save_money(m)
+                return
+            if coll == "categories" and any(i.get("category") == id_ for i in all_items(m)):
                 raise Conflict("this category is still used by an item")
-            if coll == "accounts" and any(id_ in (i.get("account"), i.get("to")) for i in m["items"]):
+            if coll == "accounts" and any(id_ in (i.get("account"), i.get("to")) for i in all_items(m)):
                 raise Conflict("this account is still used by an item")
             m[coll] = [r for r in m[coll] if r["id"] != id_]
+            self.save_money(m)
+
+    # ---- scenarios: what-if copies of the plan that take over from a date ----
+    @staticmethod
+    def scenario_of(m, sid):
+        sc = find_scenario(m, sid)
+        if sc is None:
+            raise Invalid("unknown scenario")
+        return sc
+
+    @staticmethod
+    def _scenario_fields(name, frm):
+        name = str(name or "").strip()
+        if not name:
+            raise Invalid("scenario: a name is needed")
+        check_date(frm, "scenario start date")
+        return name, frm
+
+    def scenario_create(self, name, frm, copy_of=None, created=None):
+        """A new scenario holding a copy of the plan's items, or of another scenario's (copy_of = its id)."""
+        name, frm = self._scenario_fields(name, frm)
+        with self.lock:
+            m = self.money()
+            src = self.scenario_of(m, copy_of)["items"] if copy_of else m["items"]
+            sc = {"id": slug(name, {s["id"] for s in m["scenarios"]}), "name": name, "from": frm,
+                  "created": created or date.today().isoformat(), "items": copy.deepcopy(src)}
+            m["scenarios"].append(sc)
+            self.save_money(m)
+            return sc
+
+    def scenario_update(self, sid, patch):
+        """Rename it and/or change its start date. Its items stay as they are."""
+        with self.lock:
+            m = self.money()
+            sc = self.scenario_of(m, sid)
+            name, frm = self._scenario_fields(patch.get("name", sc["name"]), patch.get("from", sc["from"]))
+            sc["name"], sc["from"] = name, frm
+            self.save_money(m)
+            return sc
+
+    def scenario_duplicate(self, sid, name, frm=None, created=None):
+        """"Save as": a new scenario with the same items (and, unless told otherwise, the same start date)."""
+        with self.lock:
+            src = self.scenario_of(self.money(), sid)
+            return self.scenario_create(name, frm or src["from"], copy_of=sid, created=created)
+
+    def scenario_delete(self, sid):
+        with self.lock:
+            m = self.money()
+            self.scenario_of(m, sid)
+            m["scenarios"] = [s for s in m["scenarios"] if s["id"] != sid]
             self.save_money(m)
 
     def set_goals(self, g):
@@ -209,7 +281,7 @@ def clean_account(o, m):
     if kind not in KINDS:
         raise Invalid("account: kind must be checking, savings, credit or snap")
     if kind == "snap" and o.get("id") and any(i.get("kind") == "transfer" and o["id"] in (i.get("account"), i.get("to"))
-                                              for i in m["items"]):
+                                              for i in all_items(m)):
         raise Invalid("account: a transfer uses this account, so it cannot be SNAP")
     asof = o.get("asOf") or date.today().isoformat()
     check_date(asof, "account updated date")

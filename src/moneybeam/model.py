@@ -32,6 +32,8 @@ def occurrences(item, lo, hi):
     """Dates in [lo, hi] (inclusive) when the item lands, honouring its end date."""
     start = parse(item["start"])
     end = parse(item["end"]) if item.get("end") else None
+    if item.get("after"):  # a scenario item only counts from its scenario's start date on
+        lo = max(lo, parse(item["after"]))
     last = min(hi, end) if end else hi
     rep = item.get("repeat", "once")
     out = []
@@ -55,6 +57,54 @@ def occurrences(item, lo, hi):
             if d >= lo:
                 out.append(d)
             n += MONTH_STEP[rep]
+    return out
+
+
+def find_scenario(money, scenario_id):
+    return next((s for s in money.get("scenarios") or [] if s["id"] == scenario_id), None) if scenario_id else None
+
+
+def effective_items(money, scenario_id=None):
+    """The items every calculation runs on. With no scenario: the profile's items. With one: the profile's
+    occurrences BEFORE the scenario's 'from' date plus the scenario's occurrences FROM that date on. This is done
+    per occurrence (the profile item gets an end date of the day before 'from', the scenario item an 'after'
+    date), so a monthly bill keeps its past dates and the scenario's version takes over cleanly. Profile items
+    that only exist from 'from' on are dropped; the ones cut off carry "past": True. The past (what really
+    happened) and the plan stay separate here, so real transactions can later replace the profile's past side."""
+    if not scenario_id:
+        return money["items"]
+    sc = find_scenario(money, scenario_id)
+    if sc is None:
+        raise ValueError("unknown scenario")
+    frm = parse(sc["from"])
+    cut = frm - timedelta(days=1)
+    out = []
+    for it in money["items"]:
+        if parse(it["start"]) > cut:
+            continue
+        end = min(parse(it["end"]), cut) if it.get("end") else cut
+        out.append(dict(it, end=end.isoformat(), past=True))
+    out.extend(dict(it, after=frm.isoformat()) for it in sc["items"])
+    return out
+
+
+def ui_items(money, scenario_id=None):
+    """The items the page can show: the scenario's own, plus (flagged "past") profile items that were removed
+    in the scenario but still have occurrences before its start date. For the plan, just its items."""
+    if not scenario_id:
+        return money["items"]
+    sc = find_scenario(money, scenario_id)
+    mine = {i["id"] for i in sc["items"]}
+    frm = parse(sc["from"])
+    return list(sc["items"]) + [dict(i, past=True) for i in money["items"] if i["id"] not in mine and parse(i["start"]) < frm]
+
+
+def total_series(tl):
+    """[(date, net worth)] after each step of a timeline, one per change: what a comparison line needs."""
+    out = []
+    for e in tl["events"]:
+        if not out or out[-1][1] != e["total"] or out[-1][0] != e["date"]:
+            out.append((e["date"], e["total"]))
     return out
 
 
@@ -304,6 +354,8 @@ def repeating(items, accounts, today, group=None):
         if rep == "once":
             continue
         nxt = occurrences(it, today, today + timedelta(days=800))
+        if it.get("past") and not nxt:  # only history in a scenario: not a repeating entry any more
+            continue
         v = sc.view_signed(it)
         neutral = it["kind"] == "transfer" and v == 0
         per_month = round(v * REPEATS[rep][1], 2)
@@ -339,11 +391,12 @@ def warnings(items, accounts, today, group=None):
     return out
 
 
-def compute(data, today, year, month, group=None):
+def compute(data, today, year, month, group=None, scenario=None):
     """Everything the page needs for one month on screen (the grid reaches into the neighbouring months),
     for the whole profile or for one group of accounts."""
     accounts = data["accounts"]
-    sc = Scope(accounts, data["items"], group)
+    all_items = effective_items(data, scenario)
+    sc = Scope(accounts, all_items, group)
     items = sc.items
     first, last = month_range(year, month)
     grid_lo = first - timedelta(days=(first.weekday() + 1) % 7)  # weeks start on Sunday
@@ -357,18 +410,24 @@ def compute(data, today, year, month, group=None):
                 r["transfer"] = True
             rows.append(r)
         days[d.isoformat()] = sorted(rows, key=lambda r: -r["amount"])
-    proj = projection(accounts, data["items"], today, days=max(366, (grid_hi - today).days), group=group)
+    proj = projection(accounts, all_items, today, days=max(366, (grid_hi - today).days), group=group)
     mine = [a for a in accounts if a["id"] in sc.ids]
     cash = round(sum(float(a["balance"]) for a in mine if sc.kinds[a["id"]] in ("checking", "savings")), 2)
     debt = round(sum(float(a["balance"]) for a in mine if sc.kinds[a["id"]] == "credit"), 2)
     snap = round(sum(float(a["balance"]) for a in mine if sc.kinds[a["id"]] == "snap"), 2)
-    return {
+    out = {
         "today": today.isoformat(), "gridStart": grid_lo.isoformat(), "gridEnd": grid_hi.isoformat(),
         "group": group, "groups": groups(accounts),
         "days": days, "balances": proj["days"], "lowest": proj["lowest"], "keep": proj["keep"],
-        "month": month_summary(data["items"], accounts, year, month, group),
+        "month": month_summary(all_items, accounts, year, month, group),
         "goalsProgress": goal_progress(items, data["goals"], today),
-        "repeating": repeating(data["items"], accounts, today, group),
-        "warnings": warnings(data["items"], accounts, today, group),
+        "repeating": repeating(all_items, accounts, today, group),
+        "warnings": warnings(all_items, accounts, today, group),
         "cash": cash, "debt": debt, "net": round(cash - debt, 2), "snap": snap,
     }
+    sc_row = find_scenario(data, scenario)
+    out["scenario"] = {k: sc_row[k] for k in ("id", "name", "from", "created")} if sc_row else None
+    if sc_row:  # the difference from the plan for this month (the 5-year end comes from the timeline)
+        plan = month_summary(data["items"], accounts, year, month, group)
+        out["vsPlan"] = {"monthLeft": round(out["month"]["left"] - plan["left"], 2), "planLeft": plan["left"]}
+    return out

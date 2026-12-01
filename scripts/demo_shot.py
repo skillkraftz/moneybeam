@@ -36,6 +36,7 @@ DEMO = {
         {"id": "net", "kind": "bill", "name": "Internet", "amount": 60, "start": "2026-06-30", "repeat": "monthly", "category": "util", "account": "chk"},
         {"id": "groc", "kind": "bill", "name": "Groceries", "amount": 250, "start": "2026-06-06", "repeat": "monthly", "category": "food", "account": "snap"},
         {"id": "ins", "kind": "bill", "name": "Car insurance", "amount": 540, "start": "2026-06-22", "repeat": "semiannual", "category": "car", "account": "chk"},
+        {"id": "stream", "kind": "bill", "name": "Streaming", "amount": 18, "start": "2026-06-09", "repeat": "monthly", "category": "fun", "account": "chk"},
         {"id": "movie", "kind": "bill", "name": "Movie night", "amount": 35, "start": "2026-06-13", "repeat": "once", "category": "fun", "account": "chk"},
         {"id": "gas", "kind": "bill", "name": "Gas (card)", "amount": 40, "start": "2026-06-12", "repeat": "monthly", "category": "car", "account": "visa"},
         {"id": "payoff", "kind": "transfer", "name": "Pay off Visa", "amount": 40, "start": "2026-06-25", "repeat": "monthly", "account": "chk", "to": "visa"},
@@ -71,6 +72,16 @@ def main():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     urllib.request.urlopen(url + "api/state").read()
+
+    def call(method, path, body=None):
+        req = urllib.request.Request(url + path.lstrip("/"), method=method, data=None if body is None else json.dumps(body).encode())
+        return json.load(urllib.request.urlopen(req))
+    # a what-if: from July the rent goes up and the streaming subscription goes (made-up numbers)
+    sc = call("POST", "/api/scenarios", {"name": "Rent up, no streaming", "from": "2026-07-01"})["id"]
+    rent = next(i for i in DEMO["items"] if i["id"] == "rent")
+    call("POST", f"/api/items?scenario={sc}", {**rent, "amount": 1450})
+    call("DELETE", f"/api/items/stream?scenario={sc}")
+    plan_before = json.dumps(call("GET", "/api/state")["data"]["items"], sort_keys=True)
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         br = pw.chromium.launch()
@@ -151,6 +162,60 @@ def main():
                 page.click("#delBtn"); page.click("#delBtn")
                 page.wait_for_function("!document.querySelector('.chip.xfer[title*=\"Test move\"]')")
                 print("transfer add/delete in the browser: ok")
+        # the scenario open: banner, dashed plan line on the timeline, differences in the strip
+        for name, w, h, scheme in (("calendar", 1920, 1000, "light"), ("calendar-dark", 1920, 1000, "dark"),
+                                   ("phone", 400, 900, "light")):
+            page = br.new_page(viewport={"width": w, "height": h}, color_scheme=scheme)
+            page.goto(url)
+            page.wait_for_selector("#status:not(:has-text('Loading'))")
+            assert page.is_hidden("#scnBanner"), "banner shows on My plan"
+            page.select_option("#scnSel", sc)
+            page.wait_for_selector("#scnBanner:not([hidden])")
+            page.wait_for_selector("#sEndNote:not(:empty)")
+            page.click("#next")  # July: the month the scenario takes over
+            page.wait_for_selector("#monthLabel:has-text('July')")
+            page.wait_for_selector("#sNetNote:has-text('vs plan')")
+            assert "Changes here don't touch your plan." in page.inner_text("#scnBanner")
+            assert "vs plan" in page.inner_text("#sNetNote") and "vs plan" in page.inner_text("#sEndNote"), "strip has no difference"
+            assert page.locator("#tlLegend button", has_text="My plan (total)").count() == 1
+            assert page.locator("#tlSvg path[stroke-dasharray]").count() == 1, "no dashed plan line"
+            page.screenshot(path=str(out / f"scenario-{name}.png"), full_page=True)
+            tl = page.locator("section[aria-label=Timeline]")
+            tl.locator("button[data-m='60']").click()
+            box = page.locator("#tlSvg").bounding_box()
+            page.mouse.move(box["x"] + box["width"] * 0.5, box["y"] + 150)
+            page.wait_for_selector("#tlTip:not([hidden])")
+            assert "My plan (total)" in page.inner_text("#tlTip"), "hover does not show both"
+            tl.screenshot(path=str(out / f"scenario-timeline-{name}.png"))
+            over = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+            assert over <= 0, f"scenario {name}: page scrolls sideways by {over}px"
+            print("scenario", name, "ok")
+            if name == "phone":  # (last, it deletes what it makes) edit inside the scenario, rename, save as, new, delete; the plan stays as it was
+                page.click("#addBill")
+                page.fill("#fName", "Scenario only"); page.fill("#fAmount", "77"); page.fill("#fDate", "2026-08-12")
+                page.click("#saveBtn")
+                page.wait_for_selector("#status:has-text('Saved')")
+                assert json.dumps(call("GET", "/api/state")["data"]["items"], sort_keys=True) == plan_before, "scenario edit reached the plan"
+                page.click("#scnRename"); page.fill("#scnName", "Renamed what-if"); page.click("#scnSave")
+                page.wait_for_selector("#scnMsg:has-text('Renamed what-if')")
+                page.click("#scnSaveAs"); page.fill("#scnName", "Second try"); page.click("#scnSave")
+                page.wait_for_selector("#scnMsg:has-text('Second try')")
+                page.click("#scnFrom"); page.fill("#scnDate", "2026-09-01"); page.click("#scnSave")
+                page.wait_for_selector("#scnMsg:has-text('Sep 1, 2026')")
+                page.click("#newScn"); page.fill("#scnName", "Third"); page.click("#scnSave")
+                page.wait_for_selector("#scnMsg:has-text('Third')")
+                page.reload(); page.wait_for_selector("#scnBanner:not([hidden])")
+                assert "Third" in page.inner_text("#scnMsg"), "open scenario not remembered"
+                for label in ("Third", "Second try", "Renamed what-if"):  # delete each, two steps; the page falls back to the plan
+                    if page.is_hidden("#scnBanner"):
+                        page.select_option("#scnSel", label=label)
+                        page.wait_for_selector("#scnBanner:not([hidden])")
+                    page.click("#scnDel"); page.click("#scnDel")
+                    page.wait_for_selector("#scnBanner", state="hidden")
+                assert page.locator("#scnSel option").count() == 1, "deleted scenarios are still listed"  # only My plan is left
+                page.select_option("#scnSel", "")
+                assert json.dumps(call("GET", "/api/state")["data"]["items"], sort_keys=True) == plan_before, "the plan changed"
+                print("scenario click-through: ok")
         br.close()
     srv.shutdown()
 
