@@ -111,6 +111,29 @@ def do_import(a):
     return 0
 
 
+def do_import_actuals(a):
+    import json
+    from .store import Invalid, Store
+    try:
+        text = Path(a.file).expanduser().read_text(encoding="utf-8-sig")
+        st = Store(a.data)
+        kw = {"account": a.account, "file": Path(a.file).name, "dry_run": a.dry_run}
+        if a.file.lower().endswith(".csv"):
+            res = st.import_csv(text, **kw)
+        else:
+            res = st.import_actuals(json.loads(text), **kw)
+    except (OSError, ValueError, Invalid) as e:  # Invalid is a ValueError
+        print(f"not imported: {e}", file=sys.stderr)
+        return 1
+    print(("dry run, nothing saved: would add" if a.dry_run else "added") + f" {res['added']} of {res['total']} transactions "
+          f"to {res['account']}; skipped {res['skipped']} as duplicates")
+    for u in res["unknownCategories"]:
+        print(f"unknown category left empty: {u['name']} ({u['rows']} rows)")
+    if res["batch"]:
+        print(f"import batch: {res['batch']} (undo with the Undo button on the page)")
+    return 0
+
+
 def main(argv=None):
     from .store import DEFAULT_PATH
     ap = argparse.ArgumentParser(prog="moneybeam", description=__doc__)
@@ -131,6 +154,11 @@ def main(argv=None):
     i.add_argument("file")
     i.add_argument("--replace", action="store_true", help="overwrite existing data")
     i.add_argument("--data", default=DEFAULT_PATH, help="the data file")
+    ia = sub.add_parser("import-actuals", help="import real transactions from a statement (JSON or CSV)")
+    ia.add_argument("file")
+    ia.add_argument("--account", help="account id or name (needed for CSV; overrides the JSON file's account)")
+    ia.add_argument("--dry-run", action="store_true", help="print what would happen, save nothing")
+    ia.add_argument("--data", default=DEFAULT_PATH, help="the data file")
     a = ap.parse_args(argv)
     if a.cmd == "version":
         print(__version__)
@@ -146,6 +174,8 @@ def main(argv=None):
         return ui_command(a)
     elif a.cmd == "import":
         return do_import(a)
+    elif a.cmd == "import-actuals":
+        return do_import_actuals(a)
     else:
         ap.print_help()
     return 0

@@ -68,6 +68,12 @@ def main():
     seed.write_text(json.dumps(DEMO))
     store = Store(tmp / "money.json")
     store.import_file(seed)
+    june = lambda d, a, desc, cat: {"date": f"2026-06-{d:02d}", "amount": a, "description": desc, "category": cat}  # made-up statement
+    store.import_actuals({"account": "chk", "source": "Bank statement May-June (made up)", "transactions": [
+        june(1, -1300, "RENT JUNE", "Rent"), june(3, 80, "TUTORING VENMO", "Side gigs"), june(5, 1500, "ACME PAYROLL", "Paycheck"),
+        june(6, -200, "TRANSFER HOUSE FUND", ""), june(8, -61.08, "GROCERY MART 22", "Food"), june(8, -4.5, "CORNER COFFEE", "Food"),
+        june(8, -4.5, "CORNER COFFEE", "Food"), june(9, -18, "STREAMING SERVICE", "Fun"), june(9, -42.7, "SHELL OIL 1234", "Car"),
+        june(10, 80, "TUTORING VENMO", "Side gigs")]})
     srv = serve(store, 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
@@ -216,6 +222,63 @@ def main():
                 page.select_option("#scnSel", "")
                 assert json.dumps(call("GET", "/api/state")["data"]["items"], sort_keys=True) == plan_before, "the plan changed"
                 print("scenario click-through: ok")
+        # real transactions: the calendar shows them solid on past days, the Transactions panel lists the month
+        csv_file = Path(tempfile.mkdtemp()) / "card-june.csv"
+        csv_file.write_text("date,amount,description,category\n2026-06-04,-23.40,PHARMACY 77,Fun\n2026-06-07,-9.99,CLOUD STORAGE,\n")
+        for name, w, h, scheme in (("calendar", 1920, 1000, "light"), ("calendar-dark", 1920, 1000, "dark"),
+                                   ("phone", 400, 900, "light")):
+            page = br.new_page(viewport={"width": w, "height": h}, color_scheme=scheme)
+            page.goto(url)
+            page.wait_for_selector("#status:not(:has-text('Loading'))")
+            if w >= 1000:
+                assert page.locator(".cal .chip.act").count() >= 8, "actuals missing on the calendar"
+                assert page.locator(".cal .chip.faded").count() >= 1, "plan entries on past days did not fade"
+                day = page.locator(".cal .day:not(.other)").nth(14)  # June 15: a future day, untouched
+                assert day.locator(".chip.act").count() == 0 and day.locator(".chip.faded").count() == 0
+            assert page.locator("#txTable tbody tr").count() == 10, "Transactions panel rows"
+            page.screenshot(path=str(out / f"actuals-{name}.png"), full_page=True)
+            page.locator("#txPanel").screenshot(path=str(out / f"transactions-{name}.png"))
+            over = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+            assert over <= 0, f"actuals {name}: page scrolls sideways by {over}px"
+            page.click("#sortAmount")  # sorted by amount, smallest (biggest spend) first
+            assert page.locator("#txTable tbody tr").first.inner_text().startswith("Jun 1"), page.locator("#txTable tbody tr").first.inner_text()
+            # group filter: Business A has no transactions
+            page.select_option("#groupSel", "Business A")
+            page.wait_for_selector("#status:has-text('Showing')")
+            assert page.locator("#txTable tbody tr").count() == 1 and "Nothing happened" in page.inner_text("#txTable"), "group filter"
+            assert page.locator(".cal .chip.act").count() == 0
+            page.select_option("#groupSel", ""); page.wait_for_selector("#txTable tbody tr >> nth=1")
+            if name == "calendar":  # import a CSV through the dialog, again (adds nothing), then Undo
+                page.click("#importBtn")
+                page.set_input_files("#impFile", str(csv_file))
+                page.select_option("#impAcc", "chk")
+                page.click("#impGo")
+                page.wait_for_selector("#impOut:has-text('Added 2 of 2')")
+                page.screenshot(path=str(out / "import-result-calendar.png"))
+                page.set_input_files("#impFile", str(csv_file)); page.select_option("#impAcc", "chk"); page.click("#impGo")
+                page.wait_for_selector("#impOut:has-text('Added 0 of 2')")
+                assert "duplicates: 2" in page.inner_text("#impOut")
+                page.click("#impClose")
+                assert page.locator("#txTable tbody tr").count() == 12 and page.locator("#batches .batch").count() == 2
+                page.locator("#batches .batch", has_text="card-june.csv").locator("button").click()
+                page.locator("#batches .batch", has_text="card-june.csv").locator("button").click()
+                page.wait_for_selector("#status:has-text('Import undone')")
+                assert page.locator("#txTable tbody tr").count() == 10 and page.locator("#batches .batch").count() == 1
+                # a manual one from a past day's tap menu, edit it, delete it
+                page.locator(".cal .day:not(.other)").nth(4).locator(".dn").click()  # June 5 (the number, not an entry)
+                page.click("#lnSpent")
+                assert page.input_value("#aDate") == "2026-06-05"
+                page.fill("#aAmount", "12.34"); page.fill("#aDesc", "Cash: farmers market"); page.select_option("#aCat", label="Food")
+                page.click("#actSheet button.primary")
+                page.wait_for_selector(".cal .chip.act:has-text('Cash: farmers market')")
+                page.locator("#txTable tbody tr", has_text="farmers market").click()
+                page.fill("#aAmount", "13"); page.click("#actSheet button.primary")
+                page.wait_for_selector("#txTable td:has-text('−$13')")
+                page.locator("#txTable tbody tr", has_text="farmers market").click()
+                page.click("#aDel"); page.click("#aDel")
+                page.wait_for_function("!document.querySelector('#txTable').innerText.includes('farmers market')")
+                print("actuals import/undo/manual: ok")
+            print("actuals", name, "ok")
         br.close()
     srv.shutdown()
 

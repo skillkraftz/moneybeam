@@ -60,6 +60,13 @@ def occurrences(item, lo, hi):
     return out
 
 
+def visible_actuals(money, lo, hi, group=None):
+    """Real transactions dated lo..hi (ISO strings), for the whole profile or one group (through their account)."""
+    ids = {a["id"] for a in money["accounts"] if group is None or group_of(a) == group}
+    return sorted((a for a in money.get("actuals", []) if lo <= a["date"] <= hi and a["account"] in ids),
+                  key=lambda a: (a["date"], a["id"]))
+
+
 def find_scenario(money, scenario_id):
     return next((s for s in money.get("scenarios") or [] if s["id"] == scenario_id), None) if scenario_id else None
 

@@ -75,6 +75,20 @@ td.in, .num.in { color: var(--in); } .num.out { color: var(--out); }
 .chip .a.in { color: var(--in); } .chip .a.out { color: var(--out); }
 .chip.xfer { --c: var(--muted); background: transparent; border: 1px dashed var(--muted); border-left-width: 4px; color: var(--muted); }
 .chip .a.xfer { color: var(--muted); }
+.chip.faded { opacity: 0.42; }
+.chip.act { background: color-mix(in srgb, var(--c, var(--muted)) 34%, var(--panel)); font-weight: 600; border-left-width: 5px; }
+.chip.act .n::before { content: "● "; font-size: 0.6em; vertical-align: 0.15em; color: var(--c, var(--muted)); }
+.txhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.txhead .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.sortbtn { border: none; background: none; padding: 0; font: inherit; text-transform: inherit; letter-spacing: inherit; color: inherit; font-weight: 600; cursor: pointer; }
+.sortbtn[aria-pressed="true"] { color: var(--accent); }
+#txTable tbody tr { cursor: pointer; }
+#txTable td.desc { max-width: 22em; overflow: hidden; text-overflow: ellipsis; }
+.importResult { border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: 8px; padding: 8px 12px; display: grid; gap: 2px; }
+.batches { display: grid; gap: 6px; margin-top: 10px; }
+.batch { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+.batch .what { min-width: 0; }
+.dayLinks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 6px; }
 .groupPick { display: inline-flex; align-items: center; gap: 8px; }
 .scnBanner { background: var(--scn-bg); border: 1px solid var(--scn); border-left-width: 6px; border-radius: 12px; padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
@@ -175,6 +189,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
       <button class="primary" id="addDeposit">+ Deposit</button>
       <button class="primary" id="addBill">+ Bill</button>
       <button class="primary" id="addTransfer">+ Transfer</button>
+      <button id="addActual" title="Record money that really went out or came in">+ Spent / + Got</button>
     </div>
   </header>
 
@@ -200,6 +215,18 @@ tfoot td { font-weight: 600; border-bottom: none; }
     <div class="cal" id="cal"></div>
     <div class="agenda" id="agenda"></div>
     <p class="small muted" style="margin:10px 0 0">Tap a day to add something on that date. Tap an entry to change it. The small number at the bottom of each day is your projected checking balance at the end of that day (savings, cards and SNAP not included). A dashed entry with an arrow is a transfer between accounts.</p>
+  </section>
+
+  <section class="panel" aria-label="Transactions" id="txPanel">
+    <div class="txhead">
+      <h2>Transactions <span class="small muted" id="txMonth"></span></h2>
+      <div class="btns"><button id="importBtn">Import</button><button id="addActual2">+ Spent / + Got</button></div>
+    </div>
+    <div id="importResult" class="importResult" hidden style="margin-top:10px"></div>
+    <div class="tablewrap" style="margin-top:8px"><table id="txTable"><thead><tr><th><button class="sortbtn" id="sortDate" aria-pressed="true" title="Sort by date">Date</button></th><th>Description</th><th>Account</th><th>Category</th><th class="r"><button class="sortbtn" id="sortAmount" aria-pressed="false" title="Sort by amount">Amount</button></th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+    <p class="small muted" style="margin:6px 0 0">What really happened, from imported statements and from what you typed in. Tap a row to change it. Past days on the calendar show these as solid entries and fade the plan's. Same for every scenario.</p>
+    <h2 style="font-size:1rem;margin-top:14px">Imports</h2>
+    <div class="batches" id="batches"></div>
   </section>
 
   <section class="panel" aria-label="Timeline">
@@ -269,6 +296,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
 <div class="sheet-bg" id="sheetBg" hidden>
   <form class="sheet" id="sheet" autocomplete="off">
     <h2 id="sheetTitle">Add</h2>
+    <div class="dayLinks small" id="happenedLinks">Already happened? <button type="button" id="lnSpent">+ Spent</button><button type="button" id="lnGot">+ Got</button></div>
     <div class="seg" role="group" aria-label="Kind">
       <button type="button" id="kDeposit" aria-pressed="false">Deposit</button>
       <button type="button" id="kBill" aria-pressed="true">Bill</button>
@@ -300,6 +328,38 @@ tfoot td { font-weight: 600; border-bottom: none; }
       <button type="button" id="cancelBtn">Cancel</button>
       <button type="submit" class="primary" id="saveBtn">Save</button>
     </div>
+  </form>
+</div>
+
+<div class="sheet-bg" id="actBg" hidden>
+  <form class="sheet" id="actSheet" autocomplete="off">
+    <h2 id="actTitle">Spent or got</h2>
+    <div class="seg" role="group" aria-label="Direction" style="grid-template-columns:1fr 1fr">
+      <button type="button" id="aSpent" aria-pressed="true">Spent</button><button type="button" id="aGot" aria-pressed="false">Got</button>
+    </div>
+    <div class="grid2">
+      <div class="field"><label for="aAmount">Amount ($)</label><input id="aAmount" type="number" step="0.01" min="0" required></div>
+      <div class="field"><label for="aDate">Date</label><input id="aDate" type="date" required></div>
+    </div>
+    <div class="field"><label for="aDesc">What for</label><input id="aDesc" required placeholder="e.g. Farmers market"></div>
+    <div class="grid2">
+      <div class="field"><label for="aCat">Category</label><select id="aCat"></select></div>
+      <div class="field"><label for="aAcc">Account</label><select id="aAcc"></select></div>
+    </div>
+    <div class="field"><label for="aNote">Note</label><input id="aNote" placeholder="Optional"></div>
+    <div class="confirm" id="aConfirm" hidden>Delete this transaction?</div>
+    <div class="actions"><button type="button" class="danger" id="aDel" hidden>Delete</button><button type="button" id="aCancel">Cancel</button><button type="submit" class="primary">Save</button></div>
+  </form>
+</div>
+
+<div class="sheet-bg" id="impBg" hidden>
+  <form class="sheet" id="impSheet" autocomplete="off">
+    <h2>Import transactions</h2>
+    <div class="field"><label for="impFile">Statement file (.json or .csv)</label><input id="impFile" type="file" accept=".json,.csv,application/json,text/csv"></div>
+    <div class="field" id="impAccWrap" hidden><label for="impAcc">Account for this CSV</label><select id="impAcc"></select></div>
+    <p class="small muted" style="margin:0">A .json file names its own account. Rows already stored are skipped, so importing the same file twice adds nothing.</p>
+    <div class="importResult" id="impOut" hidden></div>
+    <div class="actions"><button type="button" id="impClose">Close</button><button type="submit" class="primary" id="impGo">Import</button></div>
   </form>
 </div>
 
@@ -344,6 +404,16 @@ tfoot td { font-weight: 600; border-bottom: none; }
       el("span", { class: "n" }, e.it.name), el("span", { class: "a " + (e.amt > 0 ? "in" : "out") }, money(e.amt, true)));
   }
 
+  const actChip = (a) => {
+    const c = cats()[a.category] || { name: "Uncategorized", color: "#8a96a3" };
+    return el("div", { class: "chip act", tabindex: "0", role: "button", style: `--c:${safeColor(c.color)}`, title: `Happened: ${a.description} · ${money(a.amount, true)} · ${c.name} · ${accNameOf(a.account)}`,
+      onclick: (ev) => { ev.stopPropagation(); openActual(a.id); }, onkeydown: (ev) => { if (ev.key === "Enter") { ev.stopPropagation(); openActual(a.id); } } },
+      el("span", { class: "n" }, a.description), el("span", { class: "a " + (a.amount > 0 ? "in" : "out") }, money(a.amount, true)));
+  };
+  const actualsOn = (k) => (S.actuals || []).filter((a) => a.date === k);
+  // Up to and including today the calendar shows what really happened, solid; the plan's entries stay but fade.
+  const dayChips = (k, list) => { const past = parse(k) <= TODAY; return [...(past ? actualsOn(k).map(actChip) : []), ...list.map((e) => { const c = chip(e); if (past) c.classList.add("faded"); return c; })]; };
+
   function render() {
     const y = S.year, m = S.monthNum - 1, its = items();
     $("monthLabel").textContent = new Date(y, m, 1).toLocaleString("en-US", { month: "long", year: "numeric" });
@@ -358,15 +428,15 @@ tfoot td { font-weight: 600; border-bottom: none; }
       const cls = "day" + (d.getMonth() !== m ? " other" : "") + (+d === +TODAY ? " today" : "");
       const cell = el("div", { class: cls, tabindex: "0", role: "button", "aria-label": `Add on ${d.toDateString()}`, onclick: () => openSheet(null, k), onkeydown: (e2) => { if (e2.key === "Enter") openSheet(null, k); } },
         el("div", { class: "dn" }, el("span", {}, d.getDate()), +d === +TODAY ? el("span", { class: "small", style: "color:var(--accent)" }, "today") : null));
-      for (const e of list) cell.append(chip(e));
+      cell.append(...dayChips(k, list));
       if (hasBal && S.balances[k] !== undefined && d >= TODAY) { const v = S.balances[k]; cell.append(el("div", { class: "bal" + (v < 0 ? " neg" : "") }, money(Math.round(v)))); }
       cal.append(cell);
     }
     const ag = $("agenda"); ag.replaceChildren();
-    const days = Object.keys(S.days).filter((k) => parse(k) >= mStart && parse(k) <= mEnd && dayEvents(k).length).sort();
+    const days = [...new Set([...Object.keys(S.days), ...(S.actuals || []).map((a) => a.date)])].filter((k) => parse(k) >= mStart && parse(k) <= mEnd && (dayEvents(k).length || (parse(k) <= TODAY && actualsOn(k).length))).sort();
     if (!days.length) ag.append(el("div", { class: "empty" }, "Nothing this month yet. Use + Deposit or + Bill."));
     for (const k of days) { const d = parse(k); const v = S.balances[k];
-      ag.append(el("div", { class: "row", onclick: () => openSheet(null, k) }, el("div", { class: "d" }, d.toLocaleString("en-US", { weekday: "short", day: "numeric" })), el("div", { class: "items" }, ...dayEvents(k).map(chip)), el("div", { class: "num small " + (v < 0 ? "out" : "muted") }, v !== undefined && d >= TODAY ? money(Math.round(v)) : ""))); }
+      ag.append(el("div", { class: "row", onclick: () => openSheet(null, k) }, el("div", { class: "d" }, d.toLocaleString("en-US", { weekday: "short", day: "numeric" })), el("div", { class: "items" }, ...dayChips(k, dayEvents(k))), el("div", { class: "num small " + (v < 0 ? "out" : "muted") }, v !== undefined && d >= TODAY ? money(Math.round(v)) : ""))); }
 
     $("sIn").textContent = money(S.month.in); $("sOut").textContent = money(S.month.out);
     const net = S.month.left; $("sNet").textContent = money(net, true); $("sNet").className = "v " + (net >= 0 ? "in" : "out");
@@ -381,7 +451,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
     for (const { category, total: v, label, transfer } of sorted) { const c = transfer ? { name: label || "Transfer", color: "#8a96a3" } : cs[category] || { name: "Uncategorized", color: "#8a96a3" };
       tb.append(el("tr", {}, el("td", {}, el("span", { class: "swatch", style: `--c:${safeColor(c.color)}` }), c.name), el("td", { class: "r num" }, money(v)), el("td", {}, el("div", { class: "bar", style: `--c:${safeColor(c.color)};width:${(v / max * 100).toFixed(1)}%` })))); }
 
-    renderScenario(); renderGroups(); renderWarnings(); renderGoals(); renderAccounts(); renderCats(); renderItems(); renderTimeline();
+    renderTx(); renderScenario(); renderGroups(); renderWarnings(); renderGoals(); renderAccounts(); renderCats(); renderItems(); renderTimeline();
   }
 
   function renderGoals() {
@@ -600,6 +670,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
     $("fName").value = it?.name || ""; $("fAmount").value = it?.amount ?? ""; $("fDate").value = it?.start || dateKey || S.today;
     $("fRepeat").value = it?.repeat || (id ? "once" : "monthly"); $("fEnd").value = it?.end || ""; $("fNote").value = it?.note || ""; $("fGoal").checked = !!it?.goal;
     fillSelects(it?.category, it?.account, it?.to);
+    $("happenedLinks").hidden = !!it; $("happenedLinks").dataset.date = it ? "" : (dateKey || S.today);
     $("delBtn").hidden = !it; $("confirmText").hidden = true; delete $("delBtn").dataset.armed; $("delBtn").textContent = "Delete";
     $("sheetBg").hidden = false; setTimeout(() => $("fName").focus(), 0);
   }
@@ -616,6 +687,88 @@ tfoot td { font-weight: 600; border-bottom: none; }
     if ($("fEnd").value) doc.end = $("fEnd").value;
     if (editing) doc.id = editing;
     save("items", doc); closeSheet(); });
+
+  // ---------- transactions (what really happened) ----------
+  let txSort = { by: "date", dir: -1 };
+  function renderTx() {
+    const ym = S.year + "-" + pad(S.monthNum), cs = cats();
+    $("txMonth").textContent = "· " + new Date(S.year, S.monthNum - 1, 1).toLocaleString("en-US", { month: "long", year: "numeric" }) + (group ? " · " + group : "");
+    const rows = (S.actuals || []).filter((a) => a.date.startsWith(ym));
+    rows.sort((a, b) => (txSort.by === "amount" ? a.amount - b.amount : a.date < b.date ? -1 : a.date > b.date ? 1 : 0) * txSort.dir || (a.id < b.id ? -1 : 1));
+    for (const [id, by] of [["sortDate", "date"], ["sortAmount", "amount"]]) { const b = $(id); b.setAttribute("aria-pressed", String(txSort.by === by)); b.textContent = (by === "date" ? "Date" : "Amount") + (txSort.by === by ? (txSort.dir > 0 ? " ▲" : " ▼") : ""); }
+    const tb = $("txTable").tBodies[0]; tb.replaceChildren();
+    if (!rows.length) tb.append(el("tr", {}, el("td", { colspan: "5", class: "muted" }, "Nothing happened this month yet. Import a statement or use + Spent / + Got.")));
+    for (const a of rows) { const c = cs[a.category];
+      tb.append(el("tr", { tabindex: "0", onclick: () => openActual(a.id), onkeydown: (e) => { if (e.key === "Enter") openActual(a.id); } },
+        el("td", { class: "small" }, parse(a.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })), el("td", { class: "desc", title: a.note || "" }, a.description),
+        el("td", { class: "small" }, accNameOf(a.account)), el("td", {}, c ? el("span", { class: "swatch", style: `--c:${safeColor(c.color)}` }) : null, c ? c.name : el("span", { class: "muted" }, "—")),
+        el("td", { class: "r num " + (a.amount > 0 ? "in" : "out") }, money(a.amount, true)))); }
+    const sum = rows.reduce((t, a) => t + a.amount, 0), inn = rows.filter((a) => a.amount > 0).reduce((t, a) => t + a.amount, 0);
+    $("txTable").tFoot.replaceChildren(rows.length ? el("tr", {}, el("td", { colspan: "4" }, `${rows.length} transactions · ${money(inn)} in, ${money(inn - sum)} out`), el("td", { class: "r num" }, money(sum, true))) : el("tr"));
+    const bs = $("batches"); bs.replaceChildren();
+    const batches = [...(S.data.imports || [])].reverse();
+    if (!batches.length) bs.append(el("span", { class: "muted small" }, "No imports yet."));
+    for (const b of batches) {
+      const undo = el("button", { class: "danger", "aria-label": "Undo import " + b.source }, "Undo");
+      undo.addEventListener("click", () => { if (undo.dataset.armed) removeBatch(b.id); else { undo.dataset.armed = "1"; undo.textContent = `Sure? Removes ${b.count}`; setTimeout(() => { undo.textContent = "Undo"; delete undo.dataset.armed; }, 3500); } });
+      bs.append(el("div", { class: "batch" }, el("div", { class: "what" }, el("b", {}, b.source), el("div", { class: "small muted" }, `${b.count} transactions to ${accNameOf(b.account)}, ${longDate(b.from)} to ${longDate(b.to)}${b.file ? " · " + b.file : ""}${b.endBalance !== undefined ? " · ending balance " + money(b.endBalance) : ""}`)), undo));
+    }
+  }
+  $("sortDate").onclick = () => { txSort = { by: "date", dir: txSort.by === "date" ? -txSort.dir : -1 }; renderTx(); };
+  $("sortAmount").onclick = () => { txSort = { by: "amount", dir: txSort.by === "amount" ? -txSort.dir : 1 }; renderTx(); };
+  async function removeBatch(id) { try { const r = await api("DELETE", "/api/imports/" + encodeURIComponent(id)); $("importResult").hidden = true; await load(`Import undone: ${r.removed} transactions removed.`); } catch (e) { setStatus("Couldn't undo: " + e.message, true); } }
+
+  let editingAct = null, actDir = -1;
+  function setDir(d) { actDir = d; $("aSpent").setAttribute("aria-pressed", String(d < 0)); $("aGot").setAttribute("aria-pressed", String(d > 0)); }
+  function openActual(id, dateKey, dir) {
+    if (!S) return; editingAct = id || null;
+    const a = id ? (S.actuals || []).find((x) => x.id === id) : null; if (id && !a) return;
+    $("actTitle").textContent = a ? "Change transaction" : "Record what happened";
+    setDir(a ? (a.amount > 0 ? 1 : -1) : (dir || -1));
+    $("aAmount").value = a ? Math.abs(a.amount) : ""; $("aDate").value = a ? a.date : (dateKey || S.today); $("aDesc").value = a ? a.description : ""; $("aNote").value = a ? a.note || "" : "";
+    $("aCat").replaceChildren(el("option", { value: "" }, "Uncategorized"), ...[...S.data.categories].sort((x, y) => String(x.name).localeCompare(String(y.name))).map((c) => el("option", { value: c.id }, c.name))); $("aCat").value = a ? a.category : "";
+    const list = accounts(); $("aAcc").replaceChildren(...list.map((x) => el("option", { value: x.id }, accLabel(x)))); $("aAcc").value = a ? a.account : accOf("");
+    $("aDel").hidden = !a; $("aConfirm").hidden = true; delete $("aDel").dataset.armed; $("aDel").textContent = "Delete";
+    $("actBg").hidden = false; setTimeout(() => $("aAmount").focus(), 0);
+  }
+  const closeActual = () => { $("actBg").hidden = true; editingAct = null; };
+  $("aSpent").onclick = () => setDir(-1); $("aGot").onclick = () => setDir(1); $("aCancel").onclick = closeActual;
+  $("actBg").addEventListener("click", (e) => { if (e.target === $("actBg")) closeActual(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("actBg").hidden) closeActual(); });
+  $("addActual").onclick = () => openActual(null); $("addActual2").onclick = () => openActual(null);
+  $("lnSpent").onclick = () => { const d = $("happenedLinks").dataset.date; closeSheet(); openActual(null, d, -1); };
+  $("lnGot").onclick = () => { const d = $("happenedLinks").dataset.date; closeSheet(); openActual(null, d, 1); };
+  $("aDel").onclick = async () => { const b = $("aDel"); if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "Yes, delete"; $("aConfirm").hidden = false; return; }
+    const id = editingAct; closeActual(); try { await api("DELETE", "/api/actuals/" + encodeURIComponent(id)); await load("Removed."); } catch (e) { setStatus("Couldn't remove: " + e.message, true); } };
+  $("actSheet").addEventListener("submit", async (e) => { e.preventDefault();
+    const amt = Math.abs(Number($("aAmount").value)); if (!(amt > 0) || !$("aDesc").value.trim() || !$("aDate").value) return;
+    const doc = { date: $("aDate").value, amount: actDir * amt, account: $("aAcc").value, description: $("aDesc").value.trim(), category: $("aCat").value, note: $("aNote").value.trim() }; if (editingAct) doc.id = editingAct;
+    try { await api("POST", "/api/actuals", doc); closeActual(); await load("Saved."); } catch (err) { setStatus("Couldn't save: " + err.message, true); } });
+
+  // import: a .json file names its account; a .csv needs one chosen here
+  const impIsCsv = () => { const f = $("impFile").files[0]; return !!f && /\.csv$/i.test(f.name); };
+  function showImportResult(box, r, prefix) {
+    box.replaceChildren(el("b", {}, prefix || (r.dryRun ? "Would add" : "Imported")), el("span", {}, `Added ${r.added} of ${r.total} transactions to ${accNameOf(r.account)}.`),
+      el("span", { class: r.skipped ? "" : "muted" }, `Skipped as duplicates: ${r.skipped}.`),
+      ...(r.unknownCategories.length ? [el("span", { style: "color:var(--warn)" }, "Unknown categories, left empty: " + r.unknownCategories.map((u) => `${u.name} (${u.rows})`).join(", "))] : []));
+    box.hidden = false;
+  }
+  $("importBtn").onclick = () => { if (!S) return; $("impFile").value = ""; $("impOut").hidden = true; $("impAccWrap").hidden = true;
+    $("impAcc").replaceChildren(...accounts().map((x) => el("option", { value: x.id }, accLabel(x)))); $("impAcc").value = accOf(""); $("impBg").hidden = false; };
+  $("impFile").onchange = () => { $("impAccWrap").hidden = !impIsCsv(); $("impOut").hidden = true; };
+  const closeImp = () => { $("impBg").hidden = true; };
+  $("impClose").onclick = closeImp; $("impBg").addEventListener("click", (e) => { if (e.target === $("impBg")) closeImp(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("impBg").hidden) closeImp(); });
+  $("impSheet").addEventListener("submit", async (e) => { e.preventDefault();
+    const f = $("impFile").files[0]; if (!f) { setStatus("Choose a .json or .csv file first.", true); return; }
+    try {
+      const text = await f.text(), csv = impIsCsv(), u = new URLSearchParams({ file: f.name }); if (csv) u.set("account", $("impAcc").value);
+      const r = await fetch("/api/imports?" + u, { method: "POST", headers: { "Content-Type": csv ? "text/csv" : "application/json" }, body: text });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "try again");
+      showImportResult($("impOut"), j); showImportResult($("importResult"), j);
+      await load(`Imported ${j.added} transactions.`);
+      $("impFile").value = ""; $("impAccWrap").hidden = true;
+    } catch (err) { setStatus("Couldn't import: " + err.message, true); $("impOut").replaceChildren(el("b", { style: "color:var(--out)" }, "Not imported"), el("span", {}, err.message)); $("impOut").hidden = false; } });
 
   // ---------- the local JSON API ----------
   function setStatus(t, err) { $("status").textContent = t; $("status").className = "status" + (err ? " err" : ""); }
