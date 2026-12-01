@@ -15,7 +15,7 @@ body { margin: 0; font-size: 14px; }
 :root {
   --bg: #f3f5f7; --panel: #ffffff; --ink: #18212b; --muted: #5d6b79; --line: #dbe1e7;
   --accent: #0f6f74; --accent-ink: #ffffff; --in: #1d7a3e; --out: #b23b2e; --warn: #a86400;
-  --today: #e3f1f1; --other: #eef1f4;
+  --today: #e3f1f1; --other: #eef1f4; --scn: #6b3fc4; --scn-bg: #efe8fb;
   --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
   --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --f-num: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
@@ -23,11 +23,11 @@ body { margin: 0; font-size: 14px; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #11171d; --panel: #18212a; --ink: #e6ecf1; --muted: #93a2b1; --line: #2a3642;
   --accent: #4fb8bc; --accent-ink: #0c1a1b; --in: #5cc785; --out: #f08474; --warn: #e3a64a;
-  --today: #173337; --other: #141b22; color-scheme: dark } }
+  --today: #173337; --other: #141b22; --scn: #b49cf2; --scn-bg: #261d3d; color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #11171d; --panel: #18212a; --ink: #e6ecf1; --muted: #93a2b1; --line: #2a3642;
   --accent: #4fb8bc; --accent-ink: #0c1a1b; --in: #5cc785; --out: #f08474; --warn: #e3a64a;
-  --today: #173337; --other: #141b22; color-scheme: dark }
+  --today: #173337; --other: #141b22; --scn: #b49cf2; --scn-bg: #261d3d; color-scheme: dark }
 
 body { background: var(--bg); color: var(--ink); font-family: var(--f-body); line-height: 1.45; }
 .wrap { max-width: 1180px; margin: 0 auto; padding-block: 20px 48px;
@@ -75,7 +75,13 @@ td.in, .num.in { color: var(--in); } .num.out { color: var(--out); }
 .chip .a.in { color: var(--in); } .chip .a.out { color: var(--out); }
 .chip.xfer { --c: var(--muted); background: transparent; border: 1px dashed var(--muted); border-left-width: 4px; color: var(--muted); }
 .chip .a.xfer { color: var(--muted); }
-.groupPick { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; }
+.pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 6px; }
+.groupPick { display: inline-flex; align-items: center; gap: 8px; }
+.scnBanner { background: var(--scn-bg); border: 1px solid var(--scn); border-left-width: 6px; border-radius: 12px; padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.scnBanner .msg { min-width: 0; }
+.scnBanner .msg b { color: var(--scn); }
+.scnBanner .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.small.scn { color: var(--scn); }
 .warnbox { border-color: var(--warn); }
 .warnbox ul { margin: 6px 0 0; padding-left: 1.2em; display: grid; gap: 3px; }
 .warnbox h2 { color: var(--warn); font-size: 1rem; }
@@ -120,6 +126,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
 .legend button[aria-pressed="false"] { color: var(--muted); }
 .legend button[aria-pressed="false"] .swatch { background: transparent; border: 1.5px solid var(--c); box-sizing: border-box; }
 .legend .swatch { margin: 0; }
+.legend .dash { background: none; border-top: 2px dashed var(--c); border-radius: 0; height: 0; width: 14px; }
 .chartbox { position: relative; }
 #tlSvg { display: block; width: 100%; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 #tlSvg text { font-family: var(--f-num); font-size: 11px; fill: var(--muted); }
@@ -154,7 +161,11 @@ tfoot td { font-weight: 600; border-bottom: none; }
     <div>
       <h1>Money Calendar</h1>
       <div class="status" id="status">Loading your bills and deposits…</div>
-      <label class="groupPick"><span class="label">View</span><select id="groupSel" aria-label="Show one group of accounts"><option value="">All</option></select></label>
+      <div class="pickers">
+        <label class="groupPick"><span class="label">View</span><select id="groupSel" aria-label="Show one group of accounts"><option value="">All</option></select></label>
+        <label class="groupPick"><span class="label">Open</span><select id="scnSel" aria-label="Open your plan or a scenario"><option value="">My plan</option></select></label>
+        <button id="newScn" title="A what-if copy of what is open, from a date you choose">New scenario</button>
+      </div>
     </div>
     <div class="monthnav">
       <button id="prev" aria-label="Previous month">‹</button>
@@ -167,12 +178,20 @@ tfoot td { font-weight: 600; border-bottom: none; }
     </div>
   </header>
 
+  <section class="scnBanner" id="scnBanner" aria-label="Scenario" hidden>
+    <div class="msg" id="scnMsg"></div>
+    <div class="btns">
+      <button id="scnRename">Rename</button><button id="scnFrom">Change start date</button><button id="scnSaveAs">Save as new</button><button class="danger" id="scnDel">Delete</button>
+    </div>
+  </section>
+
   <section class="panel warnbox" id="warnBox" aria-label="Warnings" hidden></section>
 
   <section class="panel strip" aria-label="This month at a glance">
     <div class="stat"><span class="label">Coming in (this month)</span><span class="v in" id="sIn">—</span><span class="small muted" id="sInNote"></span></div>
     <div class="stat"><span class="label">Going out (this month)</span><span class="v out" id="sOut">—</span><span class="small muted" id="sOutNote"></span></div>
-    <div class="stat"><span class="label">Left over</span><span class="v" id="sNet">—</span></div>
+    <div class="stat"><span class="label">Left over</span><span class="v" id="sNet">—</span><span class="small scn" id="sNetNote"></span></div>
+    <div class="stat" id="sEndWrap" hidden><span class="label">Total in 5 years</span><span class="v" id="sEnd">—</span><span class="small scn" id="sEndNote"></span></div>
     <div class="stat"><span class="label">Lowest checking balance, next 12 months</span><span class="v" id="sLow">—</span><span class="small muted" id="sLowDate"></span></div>
     <div class="stat"><span class="label">Keep on hand</span><span class="v warn" id="sKeep">—</span><span class="small muted">to never go below $0 in the next year. Counts checking accounts only: that is where bills come out; savings is left alone.</span></div>
   </section>
@@ -237,6 +256,16 @@ tfoot td { font-weight: 600; border-bottom: none; }
   </section>
 </div>
 
+<div class="sheet-bg" id="scnSheetBg" hidden>
+  <form class="sheet" id="scnSheet" autocomplete="off">
+    <h2 id="scnTitle">New scenario</h2>
+    <div class="field" id="scnNameWrap"><label for="scnName">Name</label><input id="scnName" placeholder="e.g. Rent goes up"></div>
+    <div class="field" id="scnDateWrap"><label for="scnDate" id="scnDateLabel">Takes over from</label><input id="scnDate" type="date"></div>
+    <p class="small muted" id="scnHelp" style="margin:0"></p>
+    <div class="actions"><button type="button" id="scnCancel">Cancel</button><button type="submit" class="primary" id="scnSave">Save</button></div>
+  </form>
+</div>
+
 <div class="sheet-bg" id="sheetBg" hidden>
   <form class="sheet" id="sheet" autocomplete="off">
     <h2 id="sheetTitle">Add</h2>
@@ -296,6 +325,10 @@ tfoot td { font-weight: 600; border-bottom: none; }
   const accNameOf = (id) => (accounts().find((x) => x.id === id) || {}).name || id || "";
   // The group picker's choice ("" = all) is remembered in this browser.
   let group = ""; try { group = localStorage.getItem("moneybeam-group") || ""; } catch (e) { /* no storage: start at All */ }
+  // The open scenario ("" = My plan) is remembered in this browser too.
+  let scenario = ""; try { scenario = localStorage.getItem("moneybeam-scenario") || ""; } catch (e) { /* no storage: start at My plan */ }
+  const saveScenario = () => { try { localStorage.setItem("moneybeam-scenario", scenario); } catch (e) { /* not remembered */ } };
+  const longDate = (s) => parse(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   const accOf = (id) => { const a = accounts(); if (a.find((x) => x.id === id)) return id; const mine = a.filter((x) => kindOf(x) !== "snap"); return (mine.find((x) => !group || groupOf(x) === group) || mine[0] || {}).id || ""; };
 
   function catOf(it) { return cats()[it.category] || { name: "Uncategorized", color: "#8a96a3" }; }
@@ -348,7 +381,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
     for (const { category, total: v, label, transfer } of sorted) { const c = transfer ? { name: label || "Transfer", color: "#8a96a3" } : cs[category] || { name: "Uncategorized", color: "#8a96a3" };
       tb.append(el("tr", {}, el("td", {}, el("span", { class: "swatch", style: `--c:${safeColor(c.color)}` }), c.name), el("td", { class: "r num" }, money(v)), el("td", {}, el("div", { class: "bar", style: `--c:${safeColor(c.color)};width:${(v / max * 100).toFixed(1)}%` })))); }
 
-    renderGroups(); renderWarnings(); renderGoals(); renderAccounts(); renderCats(); renderItems(); renderTimeline();
+    renderScenario(); renderGroups(); renderWarnings(); renderGoals(); renderAccounts(); renderCats(); renderItems(); renderTimeline();
   }
 
   function renderGoals() {
@@ -417,6 +450,21 @@ tfoot td { font-weight: 600; border-bottom: none; }
   }
 
 
+  function renderScenario() {
+    const sel = $("scnSel"), sc = S.scenario;
+    sel.replaceChildren(el("option", { value: "" }, "My plan"), ...S.data.scenarios.map((x) => el("option", { value: x.id }, x.name))); sel.value = sc ? sc.id : "";
+    $("scnBanner").hidden = !sc; $("sEndWrap").hidden = !sc; $("sNetNote").textContent = "";
+    document.title = sc ? "Money Calendar · " + sc.name : "Money Calendar";
+    if (!sc) return;
+    $("scnMsg").replaceChildren("Scenario: ", el("b", {}, sc.name), `, from ${longDate(sc.from)}. Changes here don't touch your plan.`);
+    const d = S.vsPlan ? S.vsPlan.monthLeft : 0;
+    $("sNetNote").textContent = Math.abs(d) < 0.005 ? "same as your plan" : `${money(Math.round(d), true)}/mo vs plan`;
+    const end = T && T.events ? (T.events.length ? T.events[T.events.length - 1].total : T.startTotal) : null;
+    if (end !== null && T.plan) { const pl = T.plan.series.length ? T.plan.series[T.plan.series.length - 1][1] : T.plan.startTotal, df = end - pl;
+      $("sEnd").textContent = money(Math.round(end)); $("sEnd").className = "v " + (end < 0 ? "out" : "");
+      $("sEndNote").textContent = Math.abs(df) < 0.5 ? "same as your plan" : `${money(Math.round(df), true)} vs plan`; }
+    else { $("sEnd").textContent = "—"; $("sEndNote").textContent = ""; }
+  }
   function renderGroups() {
     const sel = $("groupSel"), gs = S.groups;
     sel.replaceChildren(el("option", { value: "" }, "All"), ...gs.map((g) => el("option", { value: g }, g))); sel.value = group;
@@ -441,8 +489,11 @@ tfoot td { font-weight: 600; border-bottom: none; }
     T.accounts.forEach((a, i) => ser.push({ id: a.id, name: a.name, color: `var(--s${(i % 7) + 1})`, D: [0], V: [a.start] }));
     const by = Object.fromEntries(ser.map((s) => [s.id, s]));
     for (const e of ev) { const t = by.__total, a = by[e.account]; t.D.push(e.n); t.V.push(e.total); a.D.push(e.n); a.V.push(e.balance); }
-    for (const s of ser) if (!tlOn.has(s.id)) tlOn.set(s.id, s.id === "__total" || T.accounts.length <= 3);
-    return { ser, ev, days: ev.map((e) => e.n), ND: dayNum(T.end) - d0 };
+    if (T.plan) { const p = { id: "__plan", name: "My plan (total)", color: "var(--muted)", dashed: true, D: [0], V: [T.plan.startTotal] };
+      for (const [dt, v] of T.plan.series) { p.D.push(Math.max(0, dayNum(dt) - d0)); p.V.push(v); } ser.push(p); }
+    for (const s of ser) if (!tlOn.has(s.id)) tlOn.set(s.id, s.id === "__total" || s.id === "__plan" || T.accounts.length <= 3);
+    const days = [...new Set([...ev.map((e) => e.n), ...(T.plan ? T.plan.series.map(([dt]) => dayNum(dt) - d0) : [])])].sort((a, b) => a - b);
+    return { ser, ev, days, ND: dayNum(T.end) - d0 };
   }
   // Path for one series in the window [w0, w1] (days) over W pixels: one pixel column keeps its min, max and last value, so dips stay.
   function tlPath(s, w0, w1, W, y) {
@@ -463,7 +514,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
     if (!T || !T.accounts.length) { svg.replaceChildren(); svg.setAttribute("height", 0); legend.replaceChildren(el("span", { class: "muted small" }, "Add an account to see the timeline.")); return; }
     if (!tlCache || tlCache.gen !== tlGen) tlCache = { gen: tlGen, ...tlSeries() };
     const { ser, ev, ND, days } = tlCache; if (tlHover && tlHover.gen !== tlGen) tlHover = null;
-    legend.replaceChildren(...ser.map((s) => el("button", { type: "button", "aria-pressed": String(tlOn.get(s.id)), onclick: () => { tlOn.set(s.id, !tlOn.get(s.id)); renderTimeline(); } }, el("span", { class: "swatch", style: `--c:${s.color}` }), s.name)));
+    legend.replaceChildren(...ser.map((s) => el("button", { type: "button", "aria-pressed": String(tlOn.get(s.id)), onclick: () => { tlOn.set(s.id, !tlOn.get(s.id)); renderTimeline(); } }, el("span", { class: "swatch" + (s.dashed ? " dash" : ""), style: `--c:${s.color}` }), s.name)));
     for (const b of document.querySelectorAll(".zoom button")) b.setAttribute("aria-pressed", String(+b.dataset.m === zoomM));
     const w0 = 0, w1 = Math.min(ND, Math.round(ND * zoomM / 60) || ND);
     const full = Math.max(260, $("tlBox").clientWidth), H = full < 520 ? 260 : 340;
@@ -482,7 +533,8 @@ tfoot td { font-weight: 600; border-bottom: none; }
       svg.append(mk("line", { class: "grid", x1: X(n), x2: X(n), y1: mt, y2: mt + ph }), mk("text", { x: X(n), y: H - 6, "text-anchor": "middle" }, fmtDay(n + dayNum(T.start), nm >= 6 || d.getMonth() === 0 ? { month: "short", year: "2-digit" } : { month: "short" }))); }
     svg.append(mk("line", { class: "zero", x1: ml, x2: ml + W, y1: y(0), y2: y(0) }));
     const g = mk("g", { transform: `translate(${ml} 0)` });
-    for (const s of vis) g.append(mk("path", { class: "line", d: tlPath(s, w0, w1, W, y), stroke: s.color }));
+    for (const s of [...vis.filter((x) => x.dashed), ...vis.filter((x) => !x.dashed)]) // the plan's dashed line goes underneath
+      g.append(mk("path", s.dashed ? { class: "line", d: tlPath(s, w0, w1, W, y), stroke: s.color, "stroke-width": 1.2, "stroke-dasharray": "5 4" } : { class: "line", d: tlPath(s, w0, w1, W, y), stroke: s.color }));
     svg.append(g);
     const cur = mk("g", {}); svg.append(cur);
     tlCtx = { ser, vis, ev, days, w0, w1, W, ml, mt, ph, y, X, mk, cur, full, H };
@@ -493,13 +545,16 @@ tfoot td { font-weight: 600; border-bottom: none; }
     const c = tlCtx, tip = $("tlTip"); if (!c) return; c.cur.replaceChildren();
     if (!tlHover) { tip.hidden = true; return; }
     const n = tlHover.n, x = c.X(n), todays = c.ev.filter((e) => e.n === n);
-    if (!todays.length) { tip.hidden = true; return; }
+    const tot = c.ser.find((x) => x.id === "__total"), pl = c.ser.find((x) => x.id === "__plan" && tlOn.get("__plan"));
+    if (!todays.length && !pl) { tip.hidden = true; return; }
     c.cur.append(c.mk("line", { class: "cursor", x1: x, x2: x, y1: c.mt, y2: c.mt + c.ph }));
     for (const s of c.vis) { const v = s.V[lowerIdx(s.D, n) - 1]; c.cur.append(c.mk("circle", { class: "dot", cx: x, cy: c.y(v), r: 4, fill: s.color })); }
     const accName = Object.fromEntries(T.accounts.map((a) => [a.id, a.name]));
     tip.replaceChildren(el("div", { class: "when" }, fmtDay(n + dayNum(T.start), { weekday: "short", month: "short", day: "numeric", year: "numeric" })),
       ...todays.map((e) => el("div", { class: "ev" }, el("div", { class: "top" }, el("span", {}, (e.transfer ? "⇄ " : "") + e.name), el("span", { class: "num " + (e.transfer ? "muted" : e.amount > 0 ? "in" : "out") }, money(e.amount, true))),
-        el("div", { class: "muted" }, `${e.transfer ? "⇄ " : ""}${accName[e.account] || e.account} → ${money(e.balance)}` + (tlOn.get("__total") ? ` · total ${money(e.total)}` : "")))));
+        el("div", { class: "muted" }, `${e.transfer ? "⇄ " : ""}${accName[e.account] || e.account} → ${money(e.balance)}` + (tlOn.get("__total") ? ` · total ${money(e.total)}` : "")))),
+      ...(pl ? [el("div", { class: "ev" }, el("div", { class: "top" }, el("span", {}, "Scenario total"), el("span", { class: "num" }, money(tot.V[lowerIdx(tot.D, n) - 1]))),
+        el("div", { class: "top muted" }, el("span", {}, "My plan (total)"), el("span", { class: "num" }, money(pl.V[lowerIdx(pl.D, n) - 1]))))] : []));
     tip.hidden = false;
     const tw = tip.offsetWidth, th = tip.offsetHeight; let left = x + 14; if (left + tw > c.full - 4) left = x - tw - 14; tip.style.left = Math.max(4, left) + "px"; tip.style.top = Math.min(Math.max(0, tlHover.py - th / 2), c.H - th) + "px";
   }
@@ -539,6 +594,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
   function openSheet(id, dateKey, presetKind) {
     if (!S) return;
     editing = id; const it = id ? items()[id] : null;
+    if (it && it.past) { setStatus("That entry is from your plan, from before this scenario starts. Change it in My plan.", true); return; }
     $("sheetTitle").textContent = it ? "Change entry" : "Add entry";
     setKind(it ? it.kind : (presetKind || "bill"));
     $("fName").value = it?.name || ""; $("fAmount").value = it?.amount ?? ""; $("fDate").value = it?.start || dateKey || S.today;
@@ -570,18 +626,20 @@ tfoot td { font-weight: 600; border-bottom: none; }
     return j;
   }
   async function load(msg) {
-    const qs = (o) => { const u = new URLSearchParams(o); if (group) u.set("group", group); const t = u.toString(); return t ? "?" + t : ""; };
+    const qs = (o) => { const u = new URLSearchParams(o); if (group) u.set("group", group); if (scenario) u.set("scenario", scenario); const t = u.toString(); return t ? "?" + t : ""; };
     S = await api("GET", "/api/state" + qs(view ? { month: view } : {}));
     if (group && !S.groups.includes(group)) { group = ""; saveGroup(); S = await api("GET", "/api/state" + qs(view ? { month: view } : {})); } // that group is gone
+    if (scenario && !S.scenario) { scenario = ""; saveScenario(); } // that scenario is gone: the server sent the plan
     TODAY = parse(S.today); view = S.year + "-" + pad(S.monthNum);
-    const key = S.today + group + JSON.stringify([S.data.items, S.data.accounts]); // the timeline only changes with the data, the group or the date
+    const key = S.today + group + scenario + JSON.stringify([S.data.items, S.data.accounts, S.data.scenarios]); // the timeline only changes with the data, the group or the date
     if (key !== tlData) { T = await api("GET", "/api/timeline" + qs({})); tlData = key; tlGen++; tlHover = null; }
     render();
     if (msg) setStatus(msg);
   }
   function saveGroup() { try { localStorage.setItem("moneybeam-group", group); } catch (e) { /* not remembered */ } }
-  async function save(coll, data) { try { await api("POST", "/api/" + coll, data); await load("Saved."); } catch (e) { setStatus("Couldn't save: " + e.message, true); } }
-  async function remove(coll, id) { try { await api("DELETE", "/api/" + coll + "/" + encodeURIComponent(id)); await load("Removed."); } catch (e) { setStatus("Couldn't remove: " + e.message, true); } }
+  const scn = (coll) => (coll === "items" && scenario ? "?scenario=" + encodeURIComponent(scenario) : ""); // item edits go to the open scenario only
+  async function save(coll, data) { try { await api("POST", "/api/" + coll + scn(coll), data); await load("Saved."); } catch (e) { setStatus("Couldn't save: " + e.message, true); } }
+  async function remove(coll, id) { try { await api("DELETE", "/api/" + coll + "/" + encodeURIComponent(id) + scn(coll)); await load("Removed."); } catch (e) { setStatus("Couldn't remove: " + e.message, true); } }
   const goals = (patch) => save("goals", { ...S.data.goals, ...patch });
 
   // ---------- controls ----------
@@ -592,6 +650,35 @@ tfoot td { font-weight: 600; border-bottom: none; }
   $("addBill").onclick = () => openSheet(null, null, "bill");
   $("addTransfer").onclick = () => openSheet(null, null, "transfer");
   $("groupSel").onchange = () => { group = $("groupSel").value; saveGroup(); load(group ? "Showing " + group + "." : "Showing everything.").catch((e) => setStatus("Couldn't load your data: " + e.message, true)); };
+  const fail = (e) => setStatus("Couldn't load your data: " + e.message, true);
+  $("scnSel").onchange = () => { scenario = $("scnSel").value; saveScenario(); tlData = ""; load(scenario ? "Opened the scenario." : "Showing your plan.").catch(fail); };
+  let scnMode = null;
+  const firstOfNextMonth = () => ymd(new Date(TODAY.getFullYear(), TODAY.getMonth() + 1, 1));
+  function openScn(mode) {
+    if (!S) return; const sc = S.scenario; scnMode = mode;
+    const cfg = { new: ["New scenario", "", firstOfNextMonth(), true, true, "A copy of " + (sc ? "“" + sc.name + "”" : "your plan") + " that takes over from this date. Your plan is not changed."],
+      rename: ["Rename scenario", sc && sc.name, "", true, false, ""], from: ["Change start date", "", sc && sc.from, false, true, "The scenario's entries take over from this date; before it, your plan shows."],
+      saveas: ["Save as new scenario", sc ? sc.name + " copy" : "", sc && sc.from, true, true, "A copy of this scenario, so you can try something else from here."] }[mode];
+    $("scnTitle").textContent = cfg[0]; $("scnName").value = cfg[1]; $("scnDate").value = cfg[2]; $("scnNameWrap").hidden = !cfg[3]; $("scnDateWrap").hidden = !cfg[4]; $("scnHelp").textContent = cfg[5];
+    $("scnSheetBg").hidden = false; setTimeout(() => (cfg[3] ? $("scnName") : $("scnDate")).focus(), 0);
+  }
+  const closeScn = () => { $("scnSheetBg").hidden = true; scnMode = null; };
+  $("newScn").onclick = () => openScn("new"); $("scnRename").onclick = () => openScn("rename"); $("scnFrom").onclick = () => openScn("from"); $("scnSaveAs").onclick = () => openScn("saveas");
+  $("scnCancel").onclick = closeScn; $("scnSheetBg").addEventListener("click", (e) => { if (e.target === $("scnSheetBg")) closeScn(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("scnSheetBg").hidden) closeScn(); });
+  $("scnSheet").addEventListener("submit", async (e) => { e.preventDefault();
+    const name = $("scnName").value.trim(), from = $("scnDate").value, id = S.scenario && S.scenario.id;
+    if (!$("scnNameWrap").hidden && !name) return setStatus("A scenario needs a name.", true);
+    if (!$("scnDateWrap").hidden && !from) return setStatus("A scenario needs a start date.", true);
+    try {
+      if (scnMode === "new") scenario = (await api("POST", "/api/scenarios", { name, from, copyOf: scenario || null })).id;
+      else if (scnMode === "saveas") scenario = (await api("POST", "/api/scenarios/" + encodeURIComponent(id) + "/duplicate", { name, from })).id;
+      else await api("POST", "/api/scenarios/" + encodeURIComponent(id), scnMode === "rename" ? { name } : { from });
+      saveScenario(); closeScn(); tlData = ""; await load("Saved.");
+    } catch (err) { setStatus("Couldn't save: " + err.message, true); } });
+  $("scnDel").onclick = () => { const b = $("scnDel"); if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "Sure? Delete it"; setTimeout(() => { b.textContent = "Delete"; delete b.dataset.armed; }, 3000); return; }
+    delete b.dataset.armed; b.textContent = "Delete"; const id = S.scenario.id;
+    api("DELETE", "/api/scenarios/" + encodeURIComponent(id)).then(() => { scenario = ""; saveScenario(); tlData = ""; return load("Scenario deleted. Showing your plan."); }).catch((err) => setStatus("Couldn't delete: " + err.message, true)); };
   $("addAccount").onclick = () => S && save("accounts", { name: "New account", kind: "checking", group: group || "Personal", balance: 0, asOf: S.today, order: S.data.accounts.length });
   $("addCat").onclick = () => S && save("categories", { name: "New category", color: "#6b7fd7" });
   $("gMonthly").addEventListener("change", () => goals({ monthly: Number($("gMonthly").value || 0) }));

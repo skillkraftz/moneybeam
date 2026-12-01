@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import __version__
-from .model import REPEATS, compute, timeline
+from .model import REPEATS, compute, effective_items, find_scenario, timeline, total_series, ui_items
 from .store import COLLECTIONS, Conflict, Invalid
 
 UI = Path(__file__).parent / "ui"
@@ -62,35 +62,70 @@ def make_handler(store):
                     if not 1 <= m <= 12 or not 1900 < y < 3000:
                         raise ValueError("month out of range")
                     data = store.money()
-                    out = compute(data, t, y, m, group)
-                    out.update({"data": data, "repeats": {k: v[0] for k, v in REPEATS.items()},
+                    sid = q.get("scenario") if find_scenario(data, q.get("scenario")) else None  # a gone scenario: the plan
+                    out = compute(data, t, y, m, group, sid)
+                    shown = dict(data, items=ui_items(data, sid), scenarios=[
+                        {k: sc[k] for k in ("id", "name", "from", "created")} for sc in data["scenarios"]])
+                    out.update({"data": shown, "repeats": {k: v[0] for k, v in REPEATS.items()},
                                 "year": y, "monthNum": m, "version": __version__})
                     return out
                 return self.guarded(state)
             if path == "/api/timeline":
-                group = parse_qs(query).get("group", [""])[-1] or None
+                q = {k: v[-1] for k, v in parse_qs(query).items()}
+                group = q.get("group") or None
 
                 def tl():
                     data = store.money()
-                    return timeline(data["accounts"], data["items"], today(), group=group)
+                    sid = q.get("scenario") if find_scenario(data, q.get("scenario")) else None
+                    out = timeline(data["accounts"], effective_items(data, sid), today(), group=group)
+                    out["scenario"] = sid
+                    if sid:  # the plan's Total, to draw next to the scenario's
+                        plan = timeline(data["accounts"], data["items"], today(), group=group)
+                        out["plan"] = {"startTotal": plan["startTotal"], "series": total_series(plan)}
+                    return out
                 return self.guarded(tl)
             self.send(404, {"error": "not found"})
 
+        def route(self):
+            path, _, query = self.path.partition("?")
+            return path.strip("/").split("/"), {k: v[-1] for k, v in parse_qs(query).items()}
+
         def do_POST(self):
-            parts = self.path.strip("/").split("/")
-            if parts[:1] != ["api"] or len(parts) != 2:
+            parts, q = self.route()
+            if parts[:1] != ["api"] or len(parts) < 2:
+                return self.send(404, {"error": "not found"})
+            if parts[1] == "scenarios":  # create, change, "save as"; nothing here writes into the plan's items
+                if len(parts) == 2:
+                    def make():
+                        b = self.body()
+                        return store.scenario_create(b.get("name"), b.get("from"), b.get("copyOf") or None, today().isoformat())
+                    return self.guarded(make)
+                if len(parts) == 3:
+                    return self.guarded(lambda: store.scenario_update(parts[2], self.body()))
+                if len(parts) == 4 and parts[3] == "duplicate":
+                    def dup():
+                        b = self.body()
+                        return store.scenario_duplicate(parts[2], b.get("name"), b.get("from") or None, today().isoformat())
+                    return self.guarded(dup)
+                return self.send(404, {"error": "not found"})
+            if len(parts) != 2:
                 return self.send(404, {"error": "not found"})
             if parts[1] == "goals":
                 return self.guarded(lambda: store.set_goals(self.body()))
-            if parts[1] in COLLECTIONS:
-                return self.guarded(lambda: store.upsert(parts[1], self.body()))
+            if parts[1] in COLLECTIONS:  # ?scenario=ID sends an item edit into that scenario only
+                return self.guarded(lambda: store.upsert(parts[1], self.body(), q.get("scenario") or None))
             self.send(404, {"error": "not found"})
 
         def do_DELETE(self):
-            parts = self.path.strip("/").split("/")
+            parts, q = self.route()
+            if parts[:1] == ["api"] and len(parts) == 3 and parts[1] == "scenarios":
+                def rms():
+                    store.scenario_delete(parts[2])
+                    return {"ok": True}
+                return self.guarded(rms)
             if parts[:1] == ["api"] and len(parts) == 3 and parts[1] in COLLECTIONS:
                 def rm():
-                    store.delete(parts[1], parts[2])
+                    store.delete(parts[1], parts[2], q.get("scenario") or None)
                     return {"ok": True}
                 return self.guarded(rm)
             self.send(404, {"error": "not found"})
