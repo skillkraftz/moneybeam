@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import __version__
-from . import history
+from . import history, views
 from .model import REPEATS, compute, effective_items, find_scenario, timeline, total_series, ui_items, visible_actuals, group_of
 from .store import COLLECTIONS, Conflict, Invalid
 
@@ -55,6 +55,8 @@ def make_handler(store):
             path, _, query = self.path.partition("?")
             if path in ("/", "/index.html"):
                 return self.send(200, (UI / "index.html").read_bytes(), "text/html; charset=utf-8")
+            if path in ("/views", "/views.html"):
+                return self.send(200, (UI / "views.html").read_bytes(), "text/html; charset=utf-8")
             if path == "/version":
                 return self.send(200, __version__.encode(), "text/plain")
             if path == "/api/state":
@@ -79,6 +81,14 @@ def make_handler(store):
                                 "year": y, "monthNum": m, "version": __version__})
                     return out
                 return self.guarded(state)
+            if path == "/api/views":  # ?months=6|12|24&group=&scenario=
+                q = {k: v[-1] for k, v in parse_qs(query).items()}
+
+                def vw():
+                    data = store.money()
+                    sid = q.get("scenario") if find_scenario(data, q.get("scenario")) else None
+                    return views.views(data, today(), int(q.get("months") or 12), q.get("group") or None, sid)
+                return self.guarded(vw)
             if path == "/api/imports":
                 return self.guarded(lambda: store.money()["imports"])
             if path == "/api/actuals":

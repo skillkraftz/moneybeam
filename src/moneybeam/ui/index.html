@@ -49,6 +49,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, .chip:focus-vis
 input, select { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-width: 0; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
 
+nav.top { display: flex; gap: 6px; }
+nav.top a { text-decoration: none; color: var(--ink); border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 14px; font-weight: 500; }
+nav.top a:hover { border-color: var(--accent); }
+nav.top a[aria-current="page"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 header.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .monthnav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .monthnav .month { font-family: var(--f-display); font-size: 1.25rem; font-weight: 700; min-width: 9.5em; text-align: center; }
@@ -184,6 +188,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
 </head>
 <body>
 <div class="wrap">
+  <nav class="top" aria-label="Pages"><a href="/" aria-current="page">Calendar</a><a href="/views">Views</a></nav>
   <header class="top">
     <div>
       <h1>Money Calendar</h1>

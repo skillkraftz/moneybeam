@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Money Views</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root { color-scheme: light; }
+body { margin: 0; font-size: 14px; }
+[hidden] { display: none !important; }
+:root {
+  --bg: #f3f5f7; --panel: #ffffff; --ink: #18212b; --muted: #5d6b79; --line: #dbe1e7;
+  --accent: #0f6f74; --accent-ink: #ffffff; --in: #1d7a3e; --out: #b23b2e; --warn: #a86400;
+  --today: #e3f1f1; --other: #eef1f4; --scn: #6b3fc4; --scn-bg: #efe8fb;
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-num: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11171d; --panel: #18212a; --ink: #e6ecf1; --muted: #93a2b1; --line: #2a3642;
+  --accent: #4fb8bc; --accent-ink: #0c1a1b; --in: #5cc785; --out: #f08474; --warn: #e3a64a;
+  --today: #173337; --other: #141b22; --scn: #b49cf2; --scn-bg: #261d3d; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11171d; --panel: #18212a; --ink: #e6ecf1; --muted: #93a2b1; --line: #2a3642;
+  --accent: #4fb8bc; --accent-ink: #0c1a1b; --in: #5cc785; --out: #f08474; --warn: #e3a64a;
+  --today: #173337; --other: #141b22; --scn: #b49cf2; --scn-bg: #261d3d; color-scheme: dark }
+
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); line-height: 1.45; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 20px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 20px; }
+h1, h2 { font-family: var(--f-display); margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+h1 { font-size: 1.7rem; }
+h2 { font-size: 1.15rem; }
+.num { font-family: var(--f-num); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.small { font-size: 0.8rem; }
+.label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; }
+button:hover { border-color: var(--accent); }
+button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+select { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; display: grid; gap: 10px; }
+.status { font-size: 0.85rem; color: var(--muted); }
+.status.err { color: var(--out); }
+
+nav.top { display: flex; gap: 6px; }
+nav.top a { text-decoration: none; color: var(--ink); border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 14px; font-weight: 500; }
+nav.top a:hover { border-color: var(--accent); }
+nav.top a[aria-current="page"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+header.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 6px; }
+.groupPick { display: inline-flex; align-items: center; gap: 8px; }
+.range { display: inline-flex; gap: 6px; align-items: center; }
+.scnNote { background: var(--scn-bg); border: 1px solid var(--scn); border-left-width: 6px; border-radius: 12px; padding: 10px 16px; }
+.scnNote b { color: var(--scn); }
+
+.chart { width: 100%; min-width: 0; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { font-family: var(--f-num); font-size: 11px; fill: var(--muted); }
+svg .grid { stroke: var(--line); stroke-width: 1; }
+svg .zero { stroke: var(--muted); stroke-width: 1; }
+svg .todayline { stroke: var(--accent); stroke-width: 1.4; stroke-dasharray: 1 4; stroke-linecap: round; }
+svg text.todaylbl { fill: var(--accent); font-weight: 600; }
+svg .net { fill: none; stroke: var(--ink); stroke-width: 2; }
+svg .netdot { fill: var(--panel); stroke: var(--ink); stroke-width: 2; }
+svg .hit { fill: transparent; cursor: default; }
+svg .hit:hover { fill: color-mix(in srgb, var(--accent) 8%, transparent); }
+svg .hatch { fill: url(#hatch); pointer-events: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.legend button, .legend span.lg { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; font-size: 0.82rem; }
+.legend span.lg { border: 1px solid var(--line); border-radius: 8px; }
+.legend button[aria-pressed="false"] { opacity: 0.45; }
+.legend button[aria-pressed="true"] { background: var(--panel); color: var(--ink); border-color: var(--accent); font-weight: 600; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+.swatch.hat { background: repeating-linear-gradient(45deg, var(--c) 0 2px, transparent 2px 5px); border: 1px solid var(--c); }
+
+.tablewrap { overflow-x: auto; }
+table.pva { border-collapse: collapse; font-size: 0.85rem; width: 100%; }
+table.pva th, table.pva td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+table.pva th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+table.pva th:first-child, table.pva td:first-child { text-align: left; position: sticky; left: 0; background: var(--panel); }
+table.pva td.c { font-family: var(--f-num); font-variant-numeric: tabular-nums; cursor: default; }
+table.pva td.c.over { background: color-mix(in srgb, var(--out) var(--k, 20%), var(--panel)); color: var(--ink); }
+table.pva td.c.under { background: color-mix(in srgb, var(--in) var(--k, 20%), var(--panel)); color: var(--ink); }
+table.pva td.c.mid { background: var(--other); color: var(--muted); }
+table.pva td.c.none { color: var(--muted); opacity: 0.5; }
+table.pva tr.unp td:first-child { font-style: italic; }
+.key { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.8rem; color: var(--muted); }
+.key i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+
+.big { font-family: var(--f-num); font-size: 1.5rem; font-weight: 600; }
+.ycost { display: grid; gap: 8px; }
+.yrow { display: grid; grid-template-columns: minmax(8em, 15em) 1fr 6.5em 6.5em; gap: 4px 12px; align-items: center; }
+.yrow .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yrow .track { min-width: 0; }
+.yrow .bar { height: 12px; border-radius: 4px; background: var(--c); min-width: 2px; }
+.yrow .y { text-align: right; font-weight: 600; }
+.yrow .m { text-align: right; color: var(--muted); }
+.yhead { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+@media (max-width: 600px) {
+  .yrow { grid-template-columns: 1fr 5.5em 5.5em; }
+  .yrow .track { grid-column: 1 / -1; grid-row: 2; }
+  .yrow.yhead .track { display: none; }
+}
+.empty { padding: 20px; text-align: center; color: var(--muted); }
+#tip { position: fixed; z-index: 20; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; box-shadow: 0 6px 24px rgba(0,0,0,0.25); font-size: 0.8rem; max-width: 300px; display: grid; gap: 2px; }
+#tip .row { display: flex; justify-content: space-between; gap: 14px; }
+#tip .hd { font-weight: 600; }
+#tip .tx { color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top" aria-label="Pages"><a href="/">Calendar</a><a href="/views" aria-current="page">Views</a></nav>
+  <header class="top">
+    <div>
+      <h1>Views</h1>
+      <div class="status" id="status">Loading…</div>
+      <div class="pickers">
+        <label class="groupPick"><span class="label">View</span><select id="groupSel" aria-label="Show one group of accounts"><option value="">All</option></select></label>
+        <label class="groupPick"><span class="label">Open</span><select id="scnSel" aria-label="Open your plan or a scenario"><option value="">My plan</option></select></label>
+      </div>
+    </div>
+    <div class="range" role="group" aria-label="Months shown">
+      <span class="label">Months</span>
+      <button data-m="6" aria-pressed="false">6</button><button data-m="12" aria-pressed="true">12</button><button data-m="24" aria-pressed="false">24</button>
+    </div>
+  </header>
+  <section class="scnNote" id="scnNote" hidden></section>
+
+  <section class="panel" aria-label="Cash flow by month">
+    <h2>Cash flow by month</h2>
+    <div class="small muted">Money in and out of the accounts in view, and what was left (the line). Moves between your own accounts are left out. Hatched months are still to come.</div>
+    <div class="legend"><span class="lg"><i class="swatch" style="--c:var(--in)"></i>In</span><span class="lg"><i class="swatch" style="--c:var(--out)"></i>Out</span><span class="lg"><i class="swatch hat" style="--c:var(--muted)"></i>Planned, not yet happened</span></div>
+    <div class="chart" id="cfChart"></div>
+  </section>
+
+  <section class="panel" aria-label="Spending by category">
+    <h2>Spending by category</h2>
+    <div class="small muted">Click a category to look at it alone; click it again to see them all.</div>
+    <div class="legend" id="catLegend"></div>
+    <div class="chart" id="catChart"></div>
+  </section>
+
+  <section class="panel" aria-label="Plan vs actual">
+    <h2>Plan vs actual</h2>
+    <div class="small muted">Past months: what you really spent minus what the plan said. Hover a cell for the transactions behind it.</div>
+    <div class="key"><span><i style="background:color-mix(in srgb, var(--out) 40%, var(--panel))"></i>Over budget</span><span><i style="background:var(--other)"></i>About right</span><span><i style="background:color-mix(in srgb, var(--in) 40%, var(--panel))"></i>Under budget</span></div>
+    <div class="tablewrap" id="pvaBox"></div>
+  </section>
+
+  <section class="panel" aria-label="What the plan costs per year">
+    <h2>What the plan costs per year</h2>
+    <div id="yTotal"></div>
+    <div class="ycost" id="yList"></div>
+  </section>
+
+  <section class="panel" id="grpPanel" aria-label="Groups side by side" hidden>
+    <h2>Groups side by side</h2>
+    <div class="small muted">What is left each month in each group.</div>
+    <div class="legend" id="grpLegend"></div>
+    <div class="chart" id="grpChart"></div>
+  </section>
+</div>
+<div id="tip" hidden></div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const NS = "http://www.w3.org/2000/svg";
+  function el(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+    e.append(...kids.flat().filter((x) => x != null));
+    return e;
+  }
+  function sv(tag, attrs, ...kids) {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+    e.append(...kids.flat().filter((x) => x != null));
+    return e;
+  }
+  const money = (n) => (n < 0 ? "−$" : "$") + Math.abs(Math.round(n)).toLocaleString("en-US");
+  const money2 = (n) => (n < 0 ? "−$" : "$") + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const signedMoney = (n) => (n > 0 ? "+" : "") + money(n);
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const mlabel = (k) => MON[+k.slice(5) - 1];
+  const mlong = (k) => MON[+k.slice(5) - 1] + " " + k.slice(0, 4);
+  const dshort = (s) => MON[+s.slice(5, 7) - 1] + " " + +s.slice(8);
+  const REPEAT = { weekly: "every week", biweekly: "every 2 weeks", monthly: "monthly", quarterly: "every 3 months", semiannual: "every 6 months", yearly: "yearly" };
+  const GREY = "#8a96a3";
+  const PALETTE = ["#0f6f74", "#d4572a", "#7a4fd1", "#e0a21a", "#1f8fd6", "#e05a9c", "#5aa832", "#8a96a3"];
+  const UNPLANNED = "__unplanned";
+
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { /* no storage */ } return null; };
+  let group = store("moneybeam-group") || "", scenario = store("moneybeam-scenario") || "";
+  let months = Number(store("moneybeam-views-months")) || 12;
+  if (![6, 12, 24].includes(months)) months = 12;
+  let V = null, iso = null;
+
+  const catMap = () => Object.fromEntries(V.categories.map((c) => [c.id, c]));
+  const catName = (id) => (id === UNPLANNED ? "Unplanned" : (catMap()[id] || {}).name || "Uncategorized");
+  const catColor = (id) => ((catMap()[id] || {}).color || GREY);
+
+  // ---------- tooltip ----------
+  const tip = $("tip");
+  function showTip(e, nodes) {
+    tip.replaceChildren(...nodes); tip.hidden = false;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = e.clientX + 14, y = e.clientY + 14;
+    if (x + w > innerWidth - 8) x = Math.max(8, e.clientX - w - 14);
+    if (y + h > innerHeight - 8) y = Math.max(8, e.clientY - h - 14);
+    tip.style.left = x + "px"; tip.style.top = y + "px";
+  }
+  const hideTip = () => { tip.hidden = true; };
+  function tipOn(node, build) {
+    node.addEventListener("mousemove", (e) => showTip(e, build()));
+    node.addEventListener("click", (e) => showTip(e, build()));
+    node.addEventListener("mouseleave", hideTip);
+  }
+  const trow = (a, b, cls) => el("div", { class: "row" }, el("span", {}, a), el("span", { class: "num " + (cls || "") }, b));
+  document.addEventListener("click", (e) => { if (!e.target.closest("svg, td.c")) hideTip(); });
+
+  // ---------- chart helpers ----------
+  const M = { l: 52, r: 8, t: 22, b: 26 };
+  function niceScale(lo, hi) {
+    lo = Math.min(lo, 0); hi = Math.max(hi, 0); if (hi === lo) hi = lo + 1;
+    const raw = (hi - lo) / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+    const step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+    return { lo: Math.floor(lo / step) * step, hi: Math.ceil(hi / step) * step, step };
+  }
+  /** Draws a frame (grid, y labels, month labels, today line) into `box` and calls draw(svg, geom). */
+  function frame(box, height, values, draw) {
+    const W = Math.max(240, box.clientWidth), H = height, n = V.months.length;
+    const sc = niceScale(Math.min(...values), Math.max(...values));
+    const bw = (W - M.l - M.r) / n;
+    const g = { W, H, n, bw, sc, x: (i) => M.l + bw * i, cx: (i) => M.l + bw * (i + 0.5),
+      y: (v) => M.t + (H - M.t - M.b) * (1 - (v - sc.lo) / (sc.hi - sc.lo)) };
+    const s = sv("svg", { viewBox: `0 0 ${W} ${H}`, role: "img" });
+    s.append(sv("defs", {}, sv("pattern", { id: "hatch", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" },
+      sv("rect", { width: 2.2, height: 6, style: "fill:var(--panel)", opacity: 0.8 }))));
+    for (let v = sc.lo; v <= sc.hi + 1e-9; v += sc.step) {
+      s.append(sv("line", { class: v === 0 ? "zero" : "grid", x1: M.l, x2: W - M.r, y1: g.y(v), y2: g.y(v) }),
+        sv("text", { x: M.l - 6, y: g.y(v) + 4, "text-anchor": "end" }, (v < 0 ? "−" : "") + (Math.abs(v) >= 1000 ? Math.abs(v) / 1000 + "k" : Math.abs(v))));
+    }
+    const every = Math.ceil(30 / bw);
+    V.months.forEach((m, i) => { if (i % every === 0) s.append(sv("text", { x: g.cx(i), y: H - 8, "text-anchor": "middle" }, mlabel(m.month) + (m.month.endsWith("-01") || i === 0 ? " " + m.month.slice(2, 4) : ""))); });
+    draw(s, g);
+    const now = V.months.findIndex((m) => m.kind === "now");
+    if (now >= 0) { // the today divider sits inside the current month at today's day
+      const t = new Date(V.today + "T00:00:00"), dim = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+      const x = g.x(now) + g.bw * (t.getDate() - 0.5) / dim;
+      s.append(sv("line", { class: "todayline", x1: x, x2: x, y1: M.t - 6, y2: H - M.b }), sv("text", { class: "todaylbl", x, y: M.t - 9, "text-anchor": "middle" }, "today"));
+    }
+    box.replaceChildren(s);
+    return g;
+  }
+  const future = (i) => V.months[i].kind === "future";
+  function hits(s, g, build) {
+    V.months.forEach((m, i) => { const r = sv("rect", { class: "hit", x: g.x(i), y: M.t, width: g.bw, height: g.H - M.t - M.b }); tipOn(r, () => build(m, i)); s.append(r); });
+  }
+  /** A line over the months: solid up to the current month, dashed after it. */
+  function line(s, g, vals, color, cls) {
+    const now = Math.max(0, V.months.findIndex((m) => m.kind === "now"));
+    const first = vals.findIndex((v) => v != null); // months before any data have no point
+    if (first < 0) return;
+    const pts = (a, b) => { a = Math.max(a, first); return vals.slice(a, b + 1).map((v, k) => `${k ? "L" : "M"}${g.cx(a + k).toFixed(1)},${g.y(v).toFixed(1)}`).join(""); };
+    const st = `stroke:${color};fill:none;stroke-width:2`;
+    if (now >= first) s.append(sv("path", { class: cls || "", d: pts(0, now), style: st }));
+    if (now < vals.length - 1) s.append(sv("path", { class: cls || "", d: pts(now, vals.length - 1), style: st + ";stroke-dasharray:5 4" }));
+    if (g.bw > 14) vals.forEach((v, i) => v != null && s.append(sv("circle", { cx: g.cx(i), cy: g.y(v), r: 3, style: `fill:var(--panel);stroke:${color};stroke-width:2` })));
+  }
+
+  // ---------- 1. cash flow ----------
+  function drawCash() {
+    const vals = V.months.flatMap((m) => (m.data ? [m.in, m.out, m.net] : [0]));
+    frame($("cfChart"), innerWidth < 600 ? 260 : 320, vals, (s, g) => {
+      const bar = Math.max(2, Math.min(26, g.bw * 0.32));
+      V.months.forEach((m, i) => {
+        if (!m.data) return;
+        for (const [k, dx, col] of [["in", -bar - 1, "var(--in)"], ["out", 1, "var(--out)"]]) {
+          const y0 = g.y(0), y1 = g.y(m[k]);
+          s.append(sv("rect", { x: g.cx(i) + dx, y: Math.min(y0, y1), width: bar, height: Math.abs(y0 - y1), rx: 2, style: `fill:${col}` }));
+          if (future(i)) s.append(sv("rect", { class: "hatch", x: g.cx(i) + dx, y: Math.min(y0, y1), width: bar, height: Math.abs(y0 - y1) }));
+        }
+      });
+      line(s, g, V.months.map((m) => m.net), "var(--ink)", "net");
+      hits(s, g, (m) => !m.data ? [el("div", { class: "hd" }, mlong(m.month)), el("div", { class: "tx" }, "Nothing known yet")] : [el("div", { class: "hd" }, mlong(m.month) + (m.kind === "future" ? " (planned)" : m.kind === "now" ? " (so far + planned)" : "")),
+        trow("In", money(m.in), "in"), trow("Out", money(m.out), "out"), trow("Left", signedMoney(m.net))]);
+    });
+  }
+
+  // ---------- 2. spending by category ----------
+  function catOrder() {
+    const tot = {};
+    V.months.forEach((m) => Object.entries(m.cats).forEach(([c, v]) => { tot[c] = (tot[c] || 0) + v; }));
+    return Object.keys(tot).sort((a, b) => tot[b] - tot[a]);
+  }
+  function drawCats() {
+    const order = catOrder();
+    if (iso && !order.includes(iso)) iso = null;
+    const shown = iso ? [iso] : order;
+    const legend = $("catLegend");
+    legend.replaceChildren(...order.map((c) => {
+      const b = el("button", { "aria-pressed": iso ? String(iso === c) : "true", title: "Show only " + catName(c) }, el("i", { class: "swatch", style: `--c:${catColor(c)}` }), catName(c));
+      b.onclick = () => { iso = iso === c ? null : c; drawCats(); };
+      return b;
+    }));
+    if (!order.length) { $("catChart").replaceChildren(el("div", { class: "empty" }, "No spending in these months.")); return; }
+    const totals = V.months.map((m) => shown.reduce((a, c) => a + (m.cats[c] || 0), 0));
+    frame($("catChart"), innerWidth < 600 ? 280 : 340, [0, ...totals], (s, g) => {
+      const bar = Math.max(3, Math.min(48, g.bw * 0.7));
+      V.months.forEach((m, i) => {
+        let acc = 0;
+        for (const c of shown) {
+          const v = m.cats[c] || 0; if (!v) continue;
+          const y1 = g.y(acc + v), y0 = g.y(acc);
+          s.append(sv("rect", { x: g.cx(i) - bar / 2, y: y1, width: bar, height: Math.max(0, y0 - y1 - 0.5), style: `fill:${catColor(c)}` }));
+          if (future(i)) s.append(sv("rect", { class: "hatch", x: g.cx(i) - bar / 2, y: y1, width: bar, height: Math.max(0, y0 - y1 - 0.5) }));
+          acc += v;
+        }
+      });
+      hits(s, g, (m) => [el("div", { class: "hd" }, mlong(m.month) + (m.kind === "future" ? " (planned)" : "")),
+        ...shown.filter((c) => m.cats[c]).sort((a, b) => m.cats[b] - m.cats[a]).map((c) => trow(catName(c), money(m.cats[c]))),
+        trow("Total", money(shown.reduce((a, c) => a + (m.cats[c] || 0), 0)))]);
+    });
+  }
+
+  // ---------- 3. plan vs actual ----------
+  function drawPva() {
+    const p = V.planVsActual, box = $("pvaBox");
+    if (!p.rows.length) { box.replaceChildren(el("div", { class: "empty" }, "No past month has real transactions yet. Import a statement or add what you spent to see how the plan did.")); return; }
+    const head = el("tr", {}, el("th", {}, "Category"), ...p.months.map((m) => el("th", {}, mlabel(m) + (m.endsWith("-01") ? " " + m.slice(2, 4) : ""))));
+    const rows = p.rows.map((r) => el("tr", { class: r.category === UNPLANNED ? "unp" : "" },
+      el("td", {}, el("i", { class: "swatch", style: `--c:${r.category === UNPLANNED ? "var(--warn)" : catColor(r.category)}` }), " " + catName(r.category)),
+      ...r.cells.map((c, i) => {
+        if (!c) return el("td", { class: "c none" }, "·");
+        const tol = Math.max(1, c.planned * 0.05), kind = c.diff > tol ? "over" : c.diff < -tol ? "under" : "mid";
+        const td = el("td", { class: "c " + kind, style: `--k:${Math.round(Math.min(55, 14 + Math.abs(c.diff) / Math.max(c.planned, 20) * 60))}%` }, kind === "mid" ? "≈" : signedMoney(c.diff));
+        tipOn(td, () => [el("div", { class: "hd" }, catName(r.category) + ", " + mlong(p.months[i])),
+          trow("Planned", money2(c.planned)), trow("Actual", money2(c.actual)), trow("Difference", (c.diff > 0 ? "+" : c.diff < 0 ? "−" : "") + money2(Math.abs(c.diff)).replace("−", ""), c.diff > tol ? "out" : c.diff < -tol ? "in" : ""),
+          ...c.tx.map((t) => el("div", { class: "row tx" }, el("span", {}, dshort(t.date) + " " + t.name), el("span", { class: "num" }, t.kind === "missed" ? "not seen" : money2(t.amount))))]);
+        return td;
+      })));
+    box.replaceChildren(el("table", { class: "pva" }, el("thead", {}, head), el("tbody", {}, ...rows)));
+  }
+
+  // ---------- 4. yearly cost ----------
+  function drawYearly() {
+    const y = V.yearly;
+    $("yTotal").replaceChildren(el("span", { class: "big" }, money(y.total)), el("span", { class: "muted" }, ` a year, ${money(y.perMonth)} a month, for ${y.rows.length} repeating bill${y.rows.length === 1 ? "" : "s"}`));
+    const max = Math.max(1, ...y.rows.map((r) => r.yearly));
+    $("yList").replaceChildren(
+      ...(y.rows.length ? [el("div", { class: "yrow yhead" }, el("span", {}, "Bill"), el("span", { class: "track" }), el("span", { style: "text-align:right" }, "Per year"), el("span", { style: "text-align:right" }, "Per month"))] : [el("div", { class: "empty" }, "No repeating bills in this view.")]),
+      ...y.rows.map((r) => el("div", { class: "yrow" },
+        el("span", { class: "nm", title: r.name }, r.name + " ", el("span", { class: "muted small" }, REPEAT[r.repeat] || "")),
+        el("div", { class: "track" }, el("div", { class: "bar", style: `--c:${catColor(r.category)};width:${Math.max(0.5, r.yearly / max * 100)}%` })),
+        el("span", { class: "num y" }, money(r.yearly)), el("span", { class: "num m" }, money(r.perMonth)))));
+  }
+
+  // ---------- 5. groups ----------
+  function drawGroups() {
+    $("grpPanel").hidden = !V.byGroup;
+    if (!V.byGroup) return;
+    const col = (i) => PALETTE[i % PALETTE.length];
+    $("grpLegend").replaceChildren(...V.byGroup.map((g, i) => el("span", { class: "lg" }, el("i", { class: "swatch", style: `--c:${col(i)}` }), g.group)));
+    frame($("grpChart"), innerWidth < 600 ? 260 : 320, V.byGroup.flatMap((g) => g.net.filter((v) => v != null)), (s, g) => {
+      V.byGroup.forEach((gr, i) => line(s, g, gr.net, col(i)));
+      hits(s, g, (m, i) => [el("div", { class: "hd" }, mlong(m.month) + (m.kind === "future" ? " (planned)" : "")),
+        ...V.byGroup.filter((gr) => gr.net[i] != null).map((gr, k) => el("div", { class: "row" }, el("span", {}, el("i", { class: "swatch", style: `--c:${col(V.byGroup.indexOf(gr))}` }), " " + gr.group), el("span", { class: "num" }, signedMoney(gr.net[i]))))]);
+    });
+  }
+
+  function render() { drawCash(); drawCats(); drawPva(); drawYearly(); drawGroups(); }
+
+  // ---------- loading ----------
+  function setStatus(t, err) { $("status").textContent = t; $("status").className = "status" + (err ? " err" : ""); }
+  async function load() {
+    const u = new URLSearchParams({ months }); if (group) u.set("group", group); if (scenario) u.set("scenario", scenario);
+    const r = await fetch("/api/views?" + u), j = await r.json();
+    if (!r.ok) throw new Error(j.error || "try again");
+    if (group && !j.groups.includes(group)) { group = ""; store("moneybeam-group", ""); return load(); }
+    if (scenario && !j.scenarios.some((s) => s.id === scenario)) { scenario = ""; store("moneybeam-scenario", ""); return load(); }
+    V = j;
+    $("groupSel").replaceChildren(el("option", { value: "" }, "All"), ...V.groups.map((g) => el("option", { value: g }, g))); $("groupSel").value = group;
+    $("scnSel").replaceChildren(el("option", { value: "" }, "My plan"), ...V.scenarios.map((s) => el("option", { value: s.id }, s.name))); $("scnSel").value = scenario;
+    const sc = V.scenarios.find((s) => s.id === scenario);
+    $("scnNote").hidden = !sc; if (sc) $("scnNote").replaceChildren("Scenario: ", el("b", {}, sc.name), `, from ${dshort(sc.from)} ${sc.from.slice(0, 4)}. Months before it are the same as your plan.`);
+    document.querySelectorAll(".range button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.m) === months)));
+    setStatus(`${V.months.length} months, ${mlong(V.months[0].month)} to ${mlong(V.months[V.months.length - 1].month)}${group ? ", " + group : ""}.`);
+    render();
+  }
+  const fail = (e) => setStatus("Couldn't load: " + e.message, true);
+  $("groupSel").onchange = () => { group = $("groupSel").value; store("moneybeam-group", group); load().catch(fail); };
+  $("scnSel").onchange = () => { scenario = $("scnSel").value; store("moneybeam-scenario", scenario); load().catch(fail); };
+  document.querySelectorAll(".range button").forEach((b) => { b.onclick = () => { months = Number(b.dataset.m); store("moneybeam-views-months", String(months)); load().catch(fail); }; });
+  let rw = innerWidth; addEventListener("resize", () => { if (V && innerWidth !== rw) { rw = innerWidth; hideTip(); render(); } });
+  load().catch(fail);
+})();
+</script>
+</body>
+</html>
