@@ -192,3 +192,50 @@ def test_goal_week_runs_sunday_to_saturday():
     items = [item(id="gig", kind="deposit", amount=100, start="2026-06-07", repeat="once", goal=True)]  # a Sunday
     assert goal_progress(items, {"monthly": 650}, D("2026-06-10"))["weekly"]["got"] == 100
     assert goal_progress(items, {"monthly": 650}, D("2026-06-06"))["weekly"]["got"] == 0  # the Saturday before
+
+
+def test_timeline_five_years_dates_and_balances():
+    from moneybeam.model import timeline
+    items = [
+        item(id="pay", kind="deposit", amount=1000, start="2026-06-05", repeat="biweekly"),
+        item(id="rent", amount=100, start="2026-01-31", repeat="monthly"),
+        item(id="sav", kind="deposit", amount=50, start="2026-06-10", repeat="once", account="sav"),
+        item(id="food", kind="deposit", amount=300, start="2026-06-02", repeat="monthly", account="snap"),
+    ]
+    t = timeline(ACCOUNTS, items, D("2026-06-01"))
+    assert t["start"] == "2026-06-01" and t["end"] == "2031-06-01"
+    assert [a["start"] for a in t["accounts"]] == [500, 1000] and t["startTotal"] == 1500
+    ev = t["events"]
+    assert [e["date"] for e in ev] == sorted(e["date"] for e in ev)
+    assert all(e["account"] != "snap" for e in ev)  # SNAP left out
+    pays = [e["date"] for e in ev if e["item"] == "pay"]
+    assert pays[:3] == ["2026-06-05", "2026-06-19", "2026-07-03"] and len(pays) == 131 and pays[-1] <= "2031-06-01"
+    rents = [e["date"] for e in ev if e["item"] == "rent"]
+    assert rents[:4] == ["2026-06-30", "2026-07-31", "2026-08-31", "2026-09-30"]
+    assert "2028-02-29" in rents and "2031-05-31" in rents and len(rents) == 60
+    # first events: pay, then savings deposit, then rent
+    assert (ev[0]["balance"], ev[0]["total"]) == (1500, 2500)
+    assert (ev[1]["account"], ev[1]["balance"], ev[1]["total"]) == ("sav", 1050, 2550)
+    # the last event's total is the sum of the accounts' final balances, and the money adds up
+    last = {}
+    for e in ev:
+        last[e["account"]] = e["balance"]
+    assert round(sum(last.values()), 2) == ev[-1]["total"]
+    assert ev[-1]["total"] == 1500 + 50 + 1000 * len(pays) - 100 * len(rents)
+
+
+def test_timeline_asof_and_today():
+    from moneybeam.model import timeline
+    accounts = [{"id": "chk", "name": "Checking", "kind": "cash", "balance": 500, "asOf": "2026-06-10"}]
+    items = [item(id="pay", kind="deposit", amount=1000, start="2026-06-03", repeat="weekly")]
+    t = timeline(accounts, items, D("2026-06-17"), years=1)
+    # 06-03 and 06-10 are on or before asOf (already in the balance); 06-17 is today and counts
+    assert t["accounts"][0]["start"] == 500
+    assert t["events"][0]["date"] == "2026-06-17" and t["events"][0]["balance"] == 1500
+    # items between asOf and today are rolled into the starting balance, not listed
+    t = timeline(accounts, items, D("2026-06-24"), years=1)
+    assert t["accounts"][0]["start"] == 1500 and t["events"][0]["date"] == "2026-06-24"
+    # an unknown account falls to the first cash account; no cash account gives no events
+    t = timeline(ACCOUNTS, [item(id="x", amount=10, account="nope", start="2026-06-05", repeat="once")], D("2026-06-01"))
+    assert t["events"][0]["account"] == "chk" and t["events"][0]["balance"] == 490
+    assert timeline([ACCOUNTS[2]], [], D("2026-06-01"))["events"] == []

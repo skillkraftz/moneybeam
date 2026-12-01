@@ -99,6 +99,32 @@ tfoot td { font-weight: 600; border-bottom: none; }
 .cat input[type=color] { width: 26px; height: 22px; padding: 0; border: none; background: none; }
 .cat input[type=text] { width: 9em; padding: 2px 6px; }
 
+/* Timeline chart: hand-drawn SVG, one step line per cash account plus Total. */
+:root { --s0: #0f6f74; --s1: #1f8fd6; --s2: #d4572a; --s3: #7a4fd1; --s4: #2e9e5b; --s5: #e0a21a; --s6: #e05a9c; --s7: #5d6b79; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --s0: #4fb8bc; --s1: #5aaee8; --s2: #f08a5c; --s3: #a98cf0; --s4: #5cc785; --s5: #e8b84a; --s6: #f08ab8; --s7: #93a2b1; } }
+:root[data-theme="dark"] { --s0: #4fb8bc; --s1: #5aaee8; --s2: #f08a5c; --s3: #a98cf0; --s4: #5cc785; --s5: #e8b84a; --s6: #f08ab8; --s7: #93a2b1; }
+.tlhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.zoom { display: inline-grid; grid-auto-flow: column; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.zoom button { border: none; border-radius: 0; }
+.zoom button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
+.legend button { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 0.82rem; }
+.legend button[aria-pressed="false"] { color: var(--muted); }
+.legend button[aria-pressed="false"] .swatch { background: transparent; border: 1.5px solid var(--c); box-sizing: border-box; }
+.legend .swatch { margin: 0; }
+.chartbox { position: relative; }
+#tlSvg { display: block; width: 100%; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+#tlSvg text { font-family: var(--f-num); font-size: 11px; fill: var(--muted); }
+#tlSvg .grid { stroke: var(--line); stroke-width: 1; }
+#tlSvg .zero { stroke: var(--out); stroke-width: 1.2; stroke-dasharray: 4 3; opacity: 0.8; }
+#tlSvg .line { fill: none; stroke-width: 1.8; stroke-linejoin: round; }
+#tlSvg .cursor { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3; }
+#tlSvg .dot { stroke: var(--panel); stroke-width: 1.5; }
+.tip { position: absolute; z-index: 5; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 0.78rem; box-shadow: 0 4px 16px color-mix(in srgb, #000 22%, transparent); width: max-content; max-width: min(320px, 90%); display: grid; gap: 6px; }
+.tip .when { font-weight: 600; }
+.tip .ev { display: grid; gap: 1px; border-top: 1px solid var(--line); padding-top: 5px; }
+.tip .ev .top { display: flex; justify-content: space-between; gap: 10px; }
+
 .sheet-bg { position: fixed; inset: 0; background: color-mix(in srgb, #000 45%, transparent); display: flex; align-items: center; justify-content: center; z-index: 20;
   padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
 .sheet { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; width: min(460px, 100%); max-height: 100%; overflow-y: auto; display: grid; gap: 12px; }
@@ -143,6 +169,20 @@ tfoot td { font-weight: 600; border-bottom: none; }
     <div class="cal" id="cal"></div>
     <div class="agenda" id="agenda"></div>
     <p class="small muted" style="margin:10px 0 0">Tap a day to add something on that date. Tap an entry to change it. The small number at the bottom of each day is your projected cash balance at the end of that day (SNAP not included).</p>
+  </section>
+
+  <section class="panel" aria-label="Timeline">
+    <div class="tlhead">
+      <h2>Cash timeline</h2>
+      <div class="zoom" role="group" aria-label="Zoom">
+        <button type="button" data-m="3" aria-pressed="false">3 months</button>
+        <button type="button" data-m="12" aria-pressed="true">1 year</button>
+        <button type="button" data-m="60" aria-pressed="false">5 years</button>
+      </div>
+    </div>
+    <div class="legend" id="tlLegend"></div>
+    <div class="chartbox" id="tlBox"><svg id="tlSvg" role="img" aria-label="Cash balance over time, one step per bill or deposit"></svg><div class="tip" id="tlTip" hidden></div></div>
+    <p class="small muted" style="margin:6px 0 0" id="tlNote">Each step is one bill or deposit on its real date. Hover (or tap) to see what happened that day. SNAP not included.</p>
   </section>
 
   <div class="two">
@@ -283,7 +323,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
     for (const { category, total: v } of sorted) { const c = cs[category] || { name: "Uncategorized", color: "#8a96a3" };
       tb.append(el("tr", {}, el("td", {}, el("span", { class: "swatch", style: `--c:${safeColor(c.color)}` }), c.name), el("td", { class: "r num" }, money(v)), el("td", {}, el("div", { class: "bar", style: `--c:${safeColor(c.color)};width:${(v / max * 100).toFixed(1)}%` })))); }
 
-    renderGoals(); renderAccounts(); renderCats(); renderItems();
+    renderGoals(); renderAccounts(); renderCats(); renderItems(); renderTimeline();
   }
 
   function renderGoals() {
@@ -344,6 +384,96 @@ tfoot td { font-weight: 600; border-bottom: none; }
     $("itemTable").tFoot.replaceChildren(el("tr", {}, el("td", { colspan: "5" }, `Average month: ${money(Math.round(R.in))} in, ${money(Math.round(R.out))} out`), el("td", { class: "r num" }, money(Math.round(R.left), true))));
   }
 
+
+  // ---------- timeline chart ----------
+  // T = {start, end, accounts, startTotal, events} from /api/timeline. Series are step functions over day numbers.
+  let T = null, tlData = "", zoomM = 12, tlHover = null; const tlOn = new Map();
+  const dayNum = (s) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
+  const fmtDay = (n, o) => new Date(n * 864e5).toLocaleDateString("en-US", { timeZone: "UTC", ...o });
+  const compact = (v) => { const a = Math.abs(v), s = a >= 1e6 ? (a / 1e6).toFixed(a % 1e6 ? 1 : 0) + "M" : a >= 1e3 ? (a / 1e3).toFixed(a % 1e3 ? 1 : 0).replace(/\.0$/, "") + "k" : String(Math.round(a)); return (v < 0 ? "−$" : "$") + s; };
+  function lowerIdx(arr, x) { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] <= x) lo = m + 1; else hi = m; } return lo; } // first index with arr[i] > x
+  function tlSeries() {
+    const d0 = dayNum(T.start), ev = T.events.map((e) => ({ ...e, n: dayNum(e.date) - d0 }));
+    const ser = [{ id: "__total", name: "Total cash", color: "var(--s0)", D: [0], V: [T.startTotal] }];
+    T.accounts.forEach((a, i) => ser.push({ id: a.id, name: a.name, color: `var(--s${(i % 7) + 1})`, D: [0], V: [a.start] }));
+    const by = Object.fromEntries(ser.map((s) => [s.id, s]));
+    for (const e of ev) { const t = by.__total, a = by[e.account]; t.D.push(e.n); t.V.push(e.total); a.D.push(e.n); a.V.push(e.balance); }
+    for (const s of ser) if (!tlOn.has(s.id)) tlOn.set(s.id, s.id === "__total" || T.accounts.length <= 3);
+    return { ser, ev, days: ev.map((e) => e.n), ND: dayNum(T.end) - d0 };
+  }
+  // Path for one series in the window [w0, w1] (days) over W pixels: one pixel column keeps its min, max and last value, so dips stay.
+  function tlPath(s, w0, w1, W, y) {
+    const k = W / (w1 - w0), D = s.D, V = s.V; let i = lowerIdx(D, w0), cv = V[Math.max(0, i - 1)];
+    let p = `M0 ${y(cv).toFixed(1)}`;
+    while (i < D.length && D[i] <= w1) {
+      const col = Math.floor((D[i] - w0) * k); let lo = cv, hi = cv, last = cv;
+      while (i < D.length && D[i] <= w1 && Math.floor((D[i] - w0) * k) === col) { last = V[i]; if (last < lo) lo = last; if (last > hi) hi = last; i++; }
+      p += `H${col}`; const seq = lo === hi ? [last] : [lo, hi, last];
+      let at = cv; for (const v of seq) if (v !== at) { p += `V${y(v).toFixed(1)}`; at = v; }
+      cv = last;
+    }
+    return p + `H${W}`;
+  }
+  function niceStep(r, n) { const raw = r / n, p = 10 ** Math.floor(Math.log10(raw)), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
+  function renderTimeline() {
+    const svg = $("tlSvg"), legend = $("tlLegend");
+    if (!T || !T.accounts.length) { svg.replaceChildren(); svg.setAttribute("height", 0); legend.replaceChildren(el("span", { class: "muted small" }, "Add a cash account to see the timeline.")); return; }
+    if (!tlCache || tlCache.gen !== tlGen) tlCache = { gen: tlGen, ...tlSeries() };
+    const { ser, ev, ND, days } = tlCache; if (tlHover && tlHover.gen !== tlGen) tlHover = null;
+    legend.replaceChildren(...ser.map((s) => el("button", { type: "button", "aria-pressed": String(tlOn.get(s.id)), onclick: () => { tlOn.set(s.id, !tlOn.get(s.id)); renderTimeline(); } }, el("span", { class: "swatch", style: `--c:${s.color}` }), s.name)));
+    for (const b of document.querySelectorAll(".zoom button")) b.setAttribute("aria-pressed", String(+b.dataset.m === zoomM));
+    const w0 = 0, w1 = Math.min(ND, Math.round(ND * zoomM / 60) || ND);
+    const full = Math.max(260, $("tlBox").clientWidth), H = full < 520 ? 260 : 340;
+    const ml = full < 520 ? 44 : 54, mr = 12, mt = 10, mb = 24, W = full - ml - mr, ph = H - mt - mb;
+    const vis = ser.filter((s) => tlOn.get(s.id));
+    let lo = 0, hi = 0;
+    for (const s of vis) { let i = Math.max(0, lowerIdx(s.D, w0) - 1); for (; i < s.D.length && s.D[i] <= w1; i++) { if (s.V[i] < lo) lo = s.V[i]; if (s.V[i] > hi) hi = s.V[i]; } }
+    if (hi - lo < 100) hi = lo + 100;
+    const step = niceStep(hi - lo, 4); lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+    const y = (v) => mt + ph - (v - lo) / (hi - lo) * ph, X = (n) => ml + (n - w0) / (w1 - w0) * W;
+    const NS = "http://www.w3.org/2000/svg", mk = (t, a, txt) => { const e = document.createElementNS(NS, t); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); if (txt !== undefined) e.textContent = txt; return e; };
+    svg.setAttribute("width", full); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${full} ${H}`); svg.replaceChildren();
+    for (let v = lo; v <= hi + step / 2; v += step) { svg.append(mk("line", { class: "grid", x1: ml, x2: ml + W, y1: y(v), y2: y(v) }), mk("text", { x: ml - 6, y: y(v) + 4, "text-anchor": "end" }, compact(v))); }
+    const d0 = parse(T.start); const monthPx = W / ((w1 - w0) / 30.44), nm = [1, 2, 3, 6, 12, 24].find((n) => monthPx * n >= 55) || 24;
+    for (let k = 1; ; k++) { const d = new Date(d0.getFullYear(), d0.getMonth() + k, 1); if (d.getMonth() % nm !== 0 && nm > 1) continue; if (nm === 24 && d.getFullYear() % 2) continue; const n = dayNum(ymd(d)) - dayNum(T.start); if (n > w1) break;
+      svg.append(mk("line", { class: "grid", x1: X(n), x2: X(n), y1: mt, y2: mt + ph }), mk("text", { x: X(n), y: H - 6, "text-anchor": "middle" }, fmtDay(n + dayNum(T.start), nm >= 6 || d.getMonth() === 0 ? { month: "short", year: "2-digit" } : { month: "short" }))); }
+    svg.append(mk("line", { class: "zero", x1: ml, x2: ml + W, y1: y(0), y2: y(0) }));
+    const g = mk("g", { transform: `translate(${ml} 0)` });
+    for (const s of vis) g.append(mk("path", { class: "line", d: tlPath(s, w0, w1, W, y), stroke: s.color }));
+    svg.append(g);
+    const cur = mk("g", {}); svg.append(cur);
+    tlCtx = { ser, vis, ev, days, w0, w1, W, ml, mt, ph, y, X, mk, cur, full, H };
+    drawHover();
+  }
+  let tlCtx = null, tlGen = 0, tlCache = null;
+  function drawHover() {
+    const c = tlCtx, tip = $("tlTip"); if (!c) return; c.cur.replaceChildren();
+    if (!tlHover) { tip.hidden = true; return; }
+    const n = tlHover.n, x = c.X(n), todays = c.ev.filter((e) => e.n === n);
+    if (!todays.length) { tip.hidden = true; return; }
+    c.cur.append(c.mk("line", { class: "cursor", x1: x, x2: x, y1: c.mt, y2: c.mt + c.ph }));
+    for (const s of c.vis) { const v = s.V[lowerIdx(s.D, n) - 1]; c.cur.append(c.mk("circle", { class: "dot", cx: x, cy: c.y(v), r: 4, fill: s.color })); }
+    const accName = Object.fromEntries(T.accounts.map((a) => [a.id, a.name]));
+    tip.replaceChildren(el("div", { class: "when" }, fmtDay(n + dayNum(T.start), { weekday: "short", month: "short", day: "numeric", year: "numeric" })),
+      ...todays.map((e) => el("div", { class: "ev" }, el("div", { class: "top" }, el("span", {}, e.name), el("span", { class: "num " + (e.amount > 0 ? "in" : "out") }, money(e.amount, true))),
+        el("div", { class: "muted" }, `${accName[e.account] || e.account} → ${money(e.balance)}` + (tlOn.get("__total") ? ` · total ${money(e.total)}` : "")))));
+    tip.hidden = false;
+    const tw = tip.offsetWidth, th = tip.offsetHeight; let left = x + 14; if (left + tw > c.full - 4) left = x - tw - 14; tip.style.left = Math.max(4, left) + "px"; tip.style.top = Math.min(Math.max(0, tlHover.py - th / 2), c.H - th) + "px";
+  }
+  function hoverAt(ev) {
+    const c = tlCtx; if (!c || !c.ev.length) return;
+    const r = $("tlSvg").getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top;
+    const n = c.w0 + (px - c.ml) / c.W * (c.w1 - c.w0), days = c.days;
+    const i = lowerIdx(days, n); let best = null;
+    for (const j of [i - 1, i]) if (j >= 0 && j < days.length && days[j] >= c.w0 && days[j] <= c.w1 && (best === null || Math.abs(days[j] - n) < Math.abs(best - n))) best = days[j];
+    if (best === null || Math.abs(c.X(best) - px) > 24) tlHover = null; else tlHover = { n: best, py, gen: tlGen };
+    drawHover();
+  }
+  $("tlSvg").addEventListener("pointermove", hoverAt); $("tlSvg").addEventListener("pointerdown", hoverAt);
+  $("tlSvg").addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") { tlHover = null; drawHover(); } });
+  for (const b of document.querySelectorAll(".zoom button")) b.onclick = () => { zoomM = +b.dataset.m; tlHover = null; renderTimeline(); };
+  let lastW = 0; new ResizeObserver(() => { const w = $("tlBox").clientWidth; if (w !== lastW) { lastW = w; if (T) renderTimeline(); } }).observe($("tlBox"));
+
   // ---------- sheet (add / edit) ----------
   let editing = null, kind = "bill";
   function setKind(k) { kind = k; $("kDeposit").setAttribute("aria-pressed", String(k === "deposit")); $("kBill").setAttribute("aria-pressed", String(k === "bill")); $("goalWrap").hidden = k !== "deposit"; }
@@ -385,7 +515,10 @@ tfoot td { font-weight: 600; border-bottom: none; }
   }
   async function load(msg) {
     S = await api("GET", "/api/state" + (view ? "?month=" + view : ""));
-    TODAY = parse(S.today); view = S.year + "-" + pad(S.monthNum); render();
+    TODAY = parse(S.today); view = S.year + "-" + pad(S.monthNum);
+    const key = S.today + JSON.stringify([S.data.items, S.data.accounts]); // the timeline only changes with the data or the date
+    if (key !== tlData) { T = await api("GET", "/api/timeline"); tlData = key; tlGen++; tlHover = null; }
+    render();
     if (msg) setStatus(msg);
   }
   async function save(coll, data) { try { await api("POST", "/api/" + coll, data); await load("Saved."); } catch (e) { setStatus("Couldn't save: " + e.message, true); } }
