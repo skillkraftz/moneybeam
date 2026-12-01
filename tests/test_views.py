@@ -56,6 +56,16 @@ def test_axis_is_half_past_half_future():
         views.axis(TODAY, 7)
 
 
+def test_months_before_any_data_are_empty_not_zero():
+    m = money([act("a1", "2026-02-02", -750)], items=[it("gig", "deposit", 100, "2026-01-05", "solo")])
+    v = views.views(m, TODAY, 24)
+    early = by_month(v)["2025-12"]
+    assert early["data"] is False and early["in"] is None and early["net"] is None
+    assert by_month(v)["2026-01"]["data"] is True  # asOf is Jan 1: from there it is $0, not unknown
+    assert all(g["net"][0] is None for g in v["byGroup"]) and all(g["net"][-1] is not None for g in v["byGroup"])
+    assert "2025-12" not in v["planVsActual"]["months"]
+
+
 # ---------- actual vs plan at coverage ----------
 
 def test_actuals_then_plan_switch_at_covered_through():
@@ -135,7 +145,7 @@ def test_plan_vs_actual_cells_and_unplanned_row():
     m = money([act("a-rent", "2026-09-02", -830, category="home"), act("a-pay", "2026-09-03", 2000),
                act("a-coffee", "2026-09-08", -4.5, category="")])
     pva = views.views(m, TODAY, 12)["planVsActual"]
-    assert pva["months"][-1] == "2026-09" and len(pva["months"]) == 6
+    assert pva["months"] == ["2026-09"]  # the other past months have nothing in them: no column
     rows = {r["category"]: r for r in pva["rows"]}
     sep = pva["months"].index("2026-09")
     home = rows["home"]["cells"][sep]
@@ -144,7 +154,6 @@ def test_plan_vs_actual_cells_and_unplanned_row():
     un = rows[views.UNPLANNED]["cells"][sep]
     assert (un["planned"], un["actual"]) == (0, 4.5) and un["tx"][0]["kind"] == "unplanned"
     assert pva["rows"][-1]["category"] == views.UNPLANNED
-    assert rows["home"]["cells"][0] is None  # no data that month
 
 
 def test_a_missed_bill_is_planned_with_no_actual():

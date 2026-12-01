@@ -267,19 +267,22 @@ table.pva tr.unp td:first-child { font-style: italic; }
   /** A line over the months: solid up to the current month, dashed after it. */
   function line(s, g, vals, color, cls) {
     const now = Math.max(0, V.months.findIndex((m) => m.kind === "now"));
-    const pts = (a, b) => vals.slice(a, b + 1).map((v, k) => `${k ? "L" : "M"}${g.cx(a + k).toFixed(1)},${g.y(v).toFixed(1)}`).join("");
+    const first = vals.findIndex((v) => v != null); // months before any data have no point
+    if (first < 0) return;
+    const pts = (a, b) => { a = Math.max(a, first); return vals.slice(a, b + 1).map((v, k) => `${k ? "L" : "M"}${g.cx(a + k).toFixed(1)},${g.y(v).toFixed(1)}`).join(""); };
     const st = `stroke:${color};fill:none;stroke-width:2`;
-    s.append(sv("path", { class: cls || "", d: pts(0, now), style: st }));
+    if (now >= first) s.append(sv("path", { class: cls || "", d: pts(0, now), style: st }));
     if (now < vals.length - 1) s.append(sv("path", { class: cls || "", d: pts(now, vals.length - 1), style: st + ";stroke-dasharray:5 4" }));
-    if (g.bw > 14) vals.forEach((v, i) => s.append(sv("circle", { cx: g.cx(i), cy: g.y(v), r: 3, style: `fill:var(--panel);stroke:${color};stroke-width:2` })));
+    if (g.bw > 14) vals.forEach((v, i) => v != null && s.append(sv("circle", { cx: g.cx(i), cy: g.y(v), r: 3, style: `fill:var(--panel);stroke:${color};stroke-width:2` })));
   }
 
   // ---------- 1. cash flow ----------
   function drawCash() {
-    const vals = V.months.flatMap((m) => [m.in, m.out, m.net]);
+    const vals = V.months.flatMap((m) => (m.data ? [m.in, m.out, m.net] : [0]));
     frame($("cfChart"), innerWidth < 600 ? 260 : 320, vals, (s, g) => {
       const bar = Math.max(2, Math.min(26, g.bw * 0.32));
       V.months.forEach((m, i) => {
+        if (!m.data) return;
         for (const [k, dx, col] of [["in", -bar - 1, "var(--in)"], ["out", 1, "var(--out)"]]) {
           const y0 = g.y(0), y1 = g.y(m[k]);
           s.append(sv("rect", { x: g.cx(i) + dx, y: Math.min(y0, y1), width: bar, height: Math.abs(y0 - y1), rx: 2, style: `fill:${col}` }));
@@ -287,7 +290,7 @@ table.pva tr.unp td:first-child { font-style: italic; }
         }
       });
       line(s, g, V.months.map((m) => m.net), "var(--ink)", "net");
-      hits(s, g, (m) => [el("div", { class: "hd" }, mlong(m.month) + (m.kind === "future" ? " (planned)" : m.kind === "now" ? " (so far + planned)" : "")),
+      hits(s, g, (m) => !m.data ? [el("div", { class: "hd" }, mlong(m.month)), el("div", { class: "tx" }, "Nothing known yet")] : [el("div", { class: "hd" }, mlong(m.month) + (m.kind === "future" ? " (planned)" : m.kind === "now" ? " (so far + planned)" : "")),
         trow("In", money(m.in), "in"), trow("Out", money(m.out), "out"), trow("Left", signedMoney(m.net))]);
     });
   }
@@ -366,10 +369,10 @@ table.pva tr.unp td:first-child { font-style: italic; }
     if (!V.byGroup) return;
     const col = (i) => PALETTE[i % PALETTE.length];
     $("grpLegend").replaceChildren(...V.byGroup.map((g, i) => el("span", { class: "lg" }, el("i", { class: "swatch", style: `--c:${col(i)}` }), g.group)));
-    frame($("grpChart"), innerWidth < 600 ? 260 : 320, V.byGroup.flatMap((g) => g.net), (s, g) => {
+    frame($("grpChart"), innerWidth < 600 ? 260 : 320, V.byGroup.flatMap((g) => g.net.filter((v) => v != null)), (s, g) => {
       V.byGroup.forEach((gr, i) => line(s, g, gr.net, col(i)));
       hits(s, g, (m, i) => [el("div", { class: "hd" }, mlong(m.month) + (m.kind === "future" ? " (planned)" : "")),
-        ...V.byGroup.map((gr, k) => el("div", { class: "row" }, el("span", {}, el("i", { class: "swatch", style: `--c:${col(k)}` }), " " + gr.group), el("span", { class: "num" }, signedMoney(gr.net[i]))))]);
+        ...V.byGroup.filter((gr) => gr.net[i] != null).map((gr, k) => el("div", { class: "row" }, el("span", {}, el("i", { class: "swatch", style: `--c:${col(V.byGroup.indexOf(gr))}` }), " " + gr.group), el("span", { class: "num" }, signedMoney(gr.net[i]))))]);
     });
   }
 

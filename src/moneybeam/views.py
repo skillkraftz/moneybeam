@@ -57,7 +57,11 @@ def monthly(data, items, today, ax, group=None):
     asof = {a["id"]: parse(a["asOf"]) for a in sc.track}
     cov = {a: parse(t) for a, t in (hist["cov"] if hist else {}).items() if a in sc.inc}
     lo, hi = month_range(ax[0][0], ax[0][1])[0], month_range(ax[-1][0], ax[-1][1])[1]
-    out = {_key(y, m): {"in": 0.0, "out": 0.0, "cats": defaultdict(float)} for y, m, _ in ax}
+    cov_from = {a: parse(t["from"]) for a, t in history.coverage(data).items() if a in sc.inc}
+    known = [min(asof[a], cov_from.get(a, asof[a])) for a in asof]  # the first day anything is known
+    first = min(known) if known else None
+    out = {_key(y, m): {"in": 0.0, "out": 0.0, "cats": defaultdict(float),
+                        "data": first is not None and month_range(y, m)[1] > first} for y, m, _ in ax}
 
     def add(d, amt, cat=None):
         row = out[_key(d.year, d.month)]
@@ -139,6 +143,9 @@ def plan_vs_actual(data, items, ax, group=None):
             cl = cell(UNPLANNED, i)
             cl["actual"] -= a["amount"]
             cl["tx"].append({"date": a["date"], "name": a["description"], "amount": -a["amount"], "kind": "unplanned"})
+    keep = [i for i in range(len(past)) if any(c[i] for c in rows.values())]  # a month with nothing in it is no column
+    rows = {cat: [cells[i] for i in keep] for cat, cells in rows.items()}
+    past = [past[i] for i in keep]
     out = []
     for cat, cells in rows.items():
         for cl in cells:
@@ -179,15 +186,18 @@ def views(data, today, months=12, group=None, scenario=None):
     out_months = []
     for y, m, kind in ax:
         f = flows[_key(y, m)]
-        out_months.append({"month": _key(y, m), "kind": kind, "in": round(f["in"], 2), "out": round(f["out"], 2),
-                           "net": round(f["in"] - f["out"], 2), "cats": {c: round(v, 2) for c, v in f["cats"].items()}})
+        d = f["data"]
+        out_months.append({"month": _key(y, m), "kind": kind, "data": d, "in": round(f["in"], 2) if d else None,
+                           "out": round(f["out"], 2) if d else None, "net": round(f["in"] - f["out"], 2) if d else None,
+                           "cats": {c: round(v, 2) for c, v in f["cats"].items()}})
     by_group = None
     names = groups(data["accounts"])
     if group is None and len(names) > 1:
         by_group = []
         for g in names:
             fl = monthly(data, items, today, ax, g)
-            by_group.append({"group": g, "net": [round(fl[_key(y, m)]["in"] - fl[_key(y, m)]["out"], 2) for y, m, _ in ax]})
+            by_group.append({"group": g, "net": [round(fl[_key(y, m)]["in"] - fl[_key(y, m)]["out"], 2) if fl[_key(y, m)]["data"] else None
+                                                    for y, m, _ in ax]})
     return {"today": today.isoformat(), "months": out_months, "group": group, "groups": names, "byGroup": by_group,
             "categories": data["categories"],
             "scenarios": [{k: s[k] for k in ("id", "name", "from")} for s in data.get("scenarios") or []],
