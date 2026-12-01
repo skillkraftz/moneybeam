@@ -41,6 +41,7 @@ h2 { font-size: 1.15rem; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; }
 button:hover { border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: default; }
 button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 select { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-width: 0; }
@@ -125,6 +126,8 @@ table.pva tr.unp td:first-child { font-style: italic; }
       <div class="pickers">
         <label class="groupPick"><span class="label">View</span><select id="groupSel" aria-label="Show one group of accounts"><option value="">All</option></select></label>
         <label class="groupPick"><span class="label">Open</span><select id="scnSel" aria-label="Open your plan or a scenario"><option value="">My plan</option></select></label>
+        <label class="groupPick"><span class="label">Month</span><select id="draftMonth" aria-label="A month with real transactions" disabled></select></label>
+        <button id="draftBtn" title="A what-if drafted from what really happened in that month" disabled>Make a scenario from this month</button>
       </div>
     </div>
     <div class="range" role="group" aria-label="Months shown">
@@ -169,6 +172,7 @@ table.pva tr.unp td:first-child { font-style: italic; }
   </section>
 </div>
 <div id="tip" hidden></div>
+<script src="/draft.js"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -395,6 +399,10 @@ table.pva tr.unp td:first-child { font-style: italic; }
     setStatus(`${V.months.length} months, ${mlong(V.months[0].month)} to ${mlong(V.months[V.months.length - 1].month)}${group ? ", " + group : ""}.`);
     render();
   }
+  window.moneybeamDraft.months().then((ms) => {
+    const sel = $("draftMonth"); sel.replaceChildren(...ms.map((m) => el("option", { value: m }, mlong(m)))); sel.disabled = $("draftBtn").disabled = !ms.length;
+  }).catch(() => {});
+  $("draftBtn").onclick = () => window.moneybeamDraft.open($("draftMonth").value, () => location.reload()).catch((e) => setStatus("Couldn't draft that month: " + e.message, true));
   const fail = (e) => setStatus("Couldn't load: " + e.message, true);
   $("groupSel").onchange = () => { group = $("groupSel").value; store("moneybeam-group", group); load().catch(fail); };
   $("scnSel").onchange = () => { scenario = $("scnSel").value; store("moneybeam-scenario", scenario); load().catch(fail); };

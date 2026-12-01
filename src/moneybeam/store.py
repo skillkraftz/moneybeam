@@ -206,12 +206,25 @@ class Store:
         check_date(frm, "scenario start date")
         return name, frm
 
-    def scenario_create(self, name, frm, copy_of=None, created=None):
-        """A new scenario holding a copy of the plan's items, or of another scenario's (copy_of = its id)."""
+    def scenario_create(self, name, frm, copy_of=None, created=None, items=None):
+        """A new scenario holding a copy of the plan's items, or of another scenario's (copy_of = its id). With `items`
+        (a reviewed draft from a real month, see draft.py) it holds exactly those, each checked like any item; one that
+        carries a plan item's id keeps it, a new one gets a fresh id. The plan itself is not touched."""
         name, frm = self._scenario_fields(name, frm)
         with self.lock:
             m = self.money()
-            src = self.scenario_of(m, copy_of)["items"] if copy_of else m["items"]
+            if items is not None:
+                if not isinstance(items, list):
+                    raise Invalid("scenario: items must be a list")
+                plan_ids, taken, src = {i["id"] for i in m["items"]}, {i["id"] for i in all_items(m)}, []
+                for raw in items:
+                    it = clean_item(dict(raw), m)
+                    want = it.get("id")
+                    if want not in plan_ids or want in {x["id"] for x in src}:
+                        it["id"] = slug(want or it["name"], taken | {x["id"] for x in src})
+                    src.append(it)
+            else:
+                src = self.scenario_of(m, copy_of)["items"] if copy_of else m["items"]
             sc = {"id": slug(name, {s["id"] for s in m["scenarios"]}), "name": name, "from": frm,
                   "created": created or date.today().isoformat(), "items": copy.deepcopy(src)}
             m["scenarios"].append(sc)

@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import __version__
-from . import history, views
+from . import draft, history, views
 from .model import REPEATS, compute, effective_items, find_scenario, timeline, total_series, ui_items, visible_actuals, group_of
 from .store import COLLECTIONS, Conflict, Invalid
 
@@ -89,6 +89,23 @@ def make_handler(store):
                     sid = q.get("scenario") if find_scenario(data, q.get("scenario")) else None
                     return views.views(data, today(), int(q.get("months") or 12), q.get("group") or None, sid)
                 return self.guarded(vw)
+            if path == "/api/month-draft":  # ?month=YYYY-MM: the draft for "make a scenario from this month"; writes nothing
+                q = {k: v[-1] for k, v in parse_qs(query).items()}
+
+                def dr():
+                    data = store.money()
+                    if not q.get("month"):
+                        return {"months": draft.draft_months(data, today())}
+                    y, m = (int(x) for x in q["month"].split("-"))
+                    if not 1 <= m <= 12 or not 1900 < y < 3000:
+                        raise ValueError("month out of range")
+                    out = draft.month_draft(data, y, m, today())
+                    out.update({"accounts": [{"id": a["id"], "name": a["name"], "kind": a.get("kind", "checking")} for a in data["accounts"]],
+                                "categories": data["categories"], "repeats": {k: v[0] for k, v in REPEATS.items()}})
+                    return out
+                return self.guarded(dr)
+            if path == "/draft.js":
+                return self.send(200, (UI / "draft.js").read_bytes(), "text/javascript; charset=utf-8")
             if path == "/api/imports":
                 return self.guarded(lambda: store.money()["imports"])
             if path == "/api/actuals":
@@ -125,7 +142,7 @@ def make_handler(store):
                 if len(parts) == 2:
                     def make():
                         b = self.body()
-                        return store.scenario_create(b.get("name"), b.get("from"), b.get("copyOf") or None, today().isoformat())
+                        return store.scenario_create(b.get("name"), b.get("from"), b.get("copyOf") or None, today().isoformat(), items=b.get("items"))
                     return self.guarded(make)
                 if len(parts) == 3:
                     return self.guarded(lambda: store.scenario_update(parts[2], self.body()))
