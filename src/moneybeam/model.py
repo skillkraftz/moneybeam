@@ -115,6 +115,7 @@ def total_series(tl):
     return out
 
 
+HISTORY_YEARS = 2  # the timeline never reaches further back than this
 INCLUDED = ("checking", "savings", "credit")  # SNAP is left out of every number
 DEFAULT_GROUP = "Personal"
 
@@ -192,15 +193,38 @@ class Scope:
         f, t = self.src(it) in self.inc, self.dst(it) in self.inc
         return it["amount"] if t and not f else -it["amount"] if f and not t else 0.0
 
-    def moves(self, d, lst, asof):
-        """The (item, legs) of one day's events that touch a tracked account on or after its 'asOf' day."""
+
+def eff_cov(hist, asof):
+    """{account: date}: where real data hands over to the plan (the covered-through day). An account without actuals is
+    not in it and works on the plan alone; one covered only before its asOf day has an empty actuals window (its
+    actuals just draw the past on the timeline)."""
+    if not hist:
+        return {}
+    return {a: parse(t) for a, t in hist["cov"].items() if a in asof}
+
+
+def moves_all(sc, items, hist, lo, hi, asof, cov, from_day=None):
+    """Every change to a tracked account in [lo, hi]: [(date, sort key, id, name, legs, item or None, actual or None)].
+    Plan occurrences count after the account's asOf day and after its covered-through day; actuals count from the
+    account's asOf day on (from_day, when given, lets them reach back before it: history) up to covered-through."""
+    rows = []
+    for d, lst in events(sc.items, lo, hi).items():
         for it, _ in lst:
-            lg = [(acc, a) for acc, a in self.legs(it) if acc in asof and asof[acc] < d]
+            lg = [(acc, a) for acc, a in sc.legs(it) if acc in asof and asof[acc] < d and not (acc in cov and d <= cov[acc])]
             if lg:
-                yield it, lg
+                rows.append((d, -signed(it), it["id"], it["name"], lg, it, None))
+    for a in (hist["actuals"] if hist else []):
+        acc = a["account"]
+        if acc not in cov:
+            continue
+        d = parse(a["date"])
+        if d <= cov[acc] and (d > asof[acc] or (from_day and d >= from_day)):
+            rows.append((d, -a["amount"], a["id"], a["description"], [(acc, a["amount"])], None, a))
+    rows.sort(key=lambda r: r[:3])
+    return rows
 
 
-def projection(accounts, items, today, days=366, group=None):
+def projection(accounts, items, today, days=366, group=None, hist=None):
     """Balance at the end of each day, today .. today+days (at least).
     Checking, savings and credit accounts all move (transfers move both sides); each starts from its balance
     on its 'asOf' day. SNAP is left out.
@@ -208,6 +232,7 @@ def projection(accounts, items, today, days=366, group=None):
     of, and savings is a down payment. "keep" is the smallest cushion so checking never goes below $0:
     today's end-of-day checking minus the lowest end-of-day checking from today on (0 if it never falls below
     today's). "net" is the same day-by-day for checking + savings - card debt.
+    With `hist` (real data, see history.build) an account moves by its actuals from asOf to its covered-through day, then by the plan.
     Returns {"today", "days": {iso: checking balance}, "net": {iso: net}, "lowest": {date, balance}, "keep"};
     lowest/keep are None when the view has no checking account."""
     sc = Scope(accounts, items, group)
@@ -217,12 +242,11 @@ def projection(accounts, items, today, days=366, group=None):
     first = min(asof.values())
     hi = today + timedelta(days=days)
     d_chk, d_all = defaultdict(float), defaultdict(float)
-    for d, lst in events(sc.items, first + timedelta(days=1), hi).items():
-        for _, lg in sc.moves(d, lst, asof):
-            for acc, amt in lg:
-                d_all[d] += amt
-                if sc.kinds[acc] == "checking":
-                    d_chk[d] += amt
+    for d, _, _, _, lg, _, _ in moves_all(sc, sc.items, hist, first + timedelta(days=1), hi, asof, eff_cov(hist, asof)):
+        for acc, amt in lg:
+            d_all[d] += amt
+            if sc.kinds[acc] == "checking":
+                d_chk[d] += amt
     chk = sum(value(a) for a in sc.track if sc.kinds[a["id"]] == "checking")
     net = sum(value(a) for a in sc.track)
     has_chk = any(sc.kinds[i] == "checking" for i in asof)
@@ -246,46 +270,58 @@ def projection(accounts, items, today, days=366, group=None):
     return {"today": round(today_bal, 2), "days": out, "net": out_net, "lowest": lowest, "keep": keep}
 
 
-def timeline(accounts, items, today, years=5, group=None):
-    """Every deposit, bill and transfer that moves a tracked account, one event per account it moves, today ..
-    today+years, in date order. Same rules as `projection`: an account counts from its 'asOf' day, checking,
-    savings and credit are in (a card is below $0), SNAP is out. Each account starts at its value rolled
-    forward to the start of today; the events on today itself are in the list.
-    Returns {"start", "end", "accounts": [{id, name, kind, group, start}], "startTotal", "events": [{date,
-    item, name, amount (signed, on that account), account, balance (of that account after it), total (net
-    worth of the view after the whole item)}]}. A transfer gives one event per side in the view, with
-    "transfer": {"from", "to"}. Callers that later add real transactions only need to feed the same event shape."""
+def timeline(accounts, items, today, years=5, group=None, hist=None):
+    """Every deposit, bill and transfer that moves a tracked account, one event per account it moves, in date order, from
+    "start" to today+years. Same rules as `projection`: an account counts from its 'asOf' day, checking, savings and
+    credit are in (a card is below $0), SNAP is out. Each account starts at its value rolled forward to the start of
+    "start"; the events on that day are in the list.
+    Without actuals "start" is today. With `hist` (history.build) it is the earliest actual on a tracked account that
+    real data reaches (at most 2 years back): an account moves by its actuals from asOf to its covered-through day and
+    by the plan after; before its asOf day its past is walked back from its balance using its actuals.
+    Returns {"start", "today", "end", "accounts": [{id, name, kind, group, start}], "startTotal", "events": [{date,
+    item, name, amount (signed, on that account), account, balance (of that account after it), total (net worth of
+    the view after the whole item)}]}. A real transaction's event has "actual": True (and "item" is its id); a
+    transfer gives one event per side in the view, with "transfer": {"from", "to"}."""
     sc = Scope(accounts, items, group)
     end = add_months(today, years * 12)
     if not sc.track:
-        return {"start": today.isoformat(), "end": end.isoformat(), "accounts": [], "startTotal": 0.0, "events": []}
+        return {"start": today.isoformat(), "today": today.isoformat(), "end": end.isoformat(), "accounts": [],
+                "startTotal": 0.0, "events": []}
     asof = {a["id"]: parse(a["asOf"]) for a in sc.track}
+    cov = eff_cov(hist, asof)
+    mine = [parse(a["date"]) for a in (hist["actuals"] if hist else []) if a["account"] in cov]
+    h0 = min(today, max(min(mine), add_months(today, -12 * HISTORY_YEARS))) if mine else today
     bal = {a["id"]: value(a) for a in sc.track}
-    rows = []
-    for d, lst in events(sc.items, min(asof.values()) + timedelta(days=1), end).items():
-        for it, lg in sc.moves(d, lst, asof):
-            rows.append((d, -signed(it), it["id"], it, lg))
-    rows.sort(key=lambda r: r[:3])
-    for d, _, _, _, lg in rows:
-        if d < today:
-            for acc, amt in lg:
+    rows = moves_all(sc, sc.items, hist, min(min(asof.values()) + timedelta(days=1), h0), end, asof, cov, from_day=h0)
+    for d, _, _, _, lg, _, _ in rows:
+        for acc, amt in lg:
+            if d < h0 and d > asof[acc]:
                 bal[acc] += amt
+            elif d <= asof[acc]:
+                bal[acc] -= amt  # the past of an account, walked back from its balance on its asOf day
     start = {i: round(v, 2) for i, v in bal.items()}
     total = sum(bal.values())
     out = []
-    for d, _, _, it, lg in rows:
-        if d < today:
+    for d, _, _, name, lg, it, act in rows:
+        if d < h0:
             continue
         for acc, amt in lg:
             bal[acc] += amt
             total += amt
         for acc, amt in lg:
-            e = {"date": d.isoformat(), "item": it["id"], "name": it["name"], "amount": amt, "account": acc,
+            e = {"date": d.isoformat(), "item": (act or it)["id"], "name": name, "amount": amt, "account": acc,
                  "balance": round(bal[acc], 2), "total": round(total, 2)}
-            if it["kind"] == "transfer":
+            if act:
+                e["actual"] = True
+                p = next((x for x in hist["actuals"] if x["id"] == hist["pairs"].get(act["id"])), None)
+                if p:
+                    e["transfer"] = {"from": act["account"] if amt < 0 else p["account"], "to": p["account"] if amt < 0 else act["account"]}
+                elif act.get("transfer"):
+                    e["transfer"] = {"from": act["account"] if amt < 0 else None, "to": None if amt < 0 else act["account"]}
+            elif it["kind"] == "transfer":
                 e["transfer"] = {"from": sc.src(it), "to": sc.dst(it)}
             out.append(e)
-    return {"start": today.isoformat(), "end": end.isoformat(),
+    return {"start": h0.isoformat(), "today": today.isoformat(), "end": end.isoformat(),
             "accounts": [{"id": a["id"], "name": a["name"], "kind": sc.kinds[a["id"]], "group": group_of(a),
                           "start": start[a["id"]]} for a in sc.track],
             "startTotal": round(sum(start.values()), 2), "events": out}
@@ -417,7 +453,9 @@ def compute(data, today, year, month, group=None, scenario=None):
                 r["transfer"] = True
             rows.append(r)
         days[d.isoformat()] = sorted(rows, key=lambda r: -r["amount"])
-    proj = projection(accounts, all_items, today, days=max(366, (grid_hi - today).days), group=group)
+    from . import history  # imported here: history builds on this module
+    hist = history.build(data)
+    proj = projection(accounts, all_items, today, days=max(366, (grid_hi - today).days), group=group, hist=hist)
     mine = [a for a in accounts if a["id"] in sc.ids]
     cash = round(sum(float(a["balance"]) for a in mine if sc.kinds[a["id"]] in ("checking", "savings")), 2)
     debt = round(sum(float(a["balance"]) for a in mine if sc.kinds[a["id"]] == "credit"), 2)
@@ -432,6 +470,11 @@ def compute(data, today, year, month, group=None, scenario=None):
         "warnings": warnings(all_items, accounts, today, group),
         "cash": cash, "debt": debt, "net": round(cash - debt, 2), "snap": snap,
     }
+    pairs = hist["pairs"] if hist else {}
+    out["actuals"] = history.annotate(visible_actuals(data, grid_lo.isoformat(), grid_hi.isoformat(), group), pairs)
+    out["actualMonth"] = history.actual_month(data, year, month, group, pairs)
+    out["match"] = history.match(data, all_items, group, grid_lo, grid_hi, pairs)
+    out["reanchor"] = history.reanchor(data, group)
     sc_row = find_scenario(data, scenario)
     out["scenario"] = {k: sc_row[k] for k in ("id", "name", "from", "created")} if sc_row else None
     if sc_row:  # the difference from the plan for this month (the 5-year end comes from the timeline)

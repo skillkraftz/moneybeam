@@ -76,6 +76,19 @@ td.in, .num.in { color: var(--in); } .num.out { color: var(--out); }
 .chip.xfer { --c: var(--muted); background: transparent; border: 1px dashed var(--muted); border-left-width: 4px; color: var(--muted); }
 .chip .a.xfer { color: var(--muted); }
 .chip.faded { opacity: 0.42; }
+.chip.hit { opacity: 0.8; }
+.chip.missed { opacity: 0.75; }
+.chip.missed .n, .chip.missed .a { text-decoration: line-through; }
+.chip.act.unplanned .n::before { content: "● "; color: var(--warn); font-size: 1.1em; vertical-align: baseline; }
+.chip.act.isx { border: 1px dashed var(--muted); border-left: 5px solid var(--muted); }
+.anchorBox { border-color: var(--accent); display: grid; gap: 8px; }
+.anchorBox .arow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.actstrip .v { font-size: 1.2rem; }
+.barpair { display: grid; gap: 3px; }
+.bar.planned { opacity: 0.4; height: 6px; }
+.bar.real { height: 8px; }
+#tlSvg .todayline { stroke: var(--accent); stroke-width: 1.4; stroke-dasharray: 1 4; stroke-linecap: round; }
+#tlSvg text.todaylbl { fill: var(--accent); }
 .chip.act { background: color-mix(in srgb, var(--c, var(--muted)) 34%, var(--panel)); font-weight: 600; border-left-width: 5px; }
 .chip.act .n::before { content: "● "; font-size: 0.6em; vertical-align: 0.15em; color: var(--c, var(--muted)); }
 .txhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
@@ -202,10 +215,18 @@ tfoot td { font-weight: 600; border-bottom: none; }
 
   <section class="panel warnbox" id="warnBox" aria-label="Warnings" hidden></section>
 
+  <section class="panel anchorBox" id="anchorBox" aria-label="Statement balance" hidden></section>
+
+  <section class="panel strip actstrip" id="actStrip" aria-label="What really happened this month" hidden>
+    <div class="stat"><span class="label">Actually came in</span><span class="v in" id="aIn">—</span><span class="small muted" id="aInNote"></span></div>
+    <div class="stat"><span class="label">Actually went out</span><span class="v out" id="aOut">—</span><span class="small muted" id="aOutNote"></span></div>
+    <div class="stat"><span class="label">Actually left over</span><span class="v" id="aNet">—</span><span class="small muted" id="aNetNote"></span></div>
+  </section>
+
   <section class="panel strip" aria-label="This month at a glance">
-    <div class="stat"><span class="label">Coming in (this month)</span><span class="v in" id="sIn">—</span><span class="small muted" id="sInNote"></span></div>
-    <div class="stat"><span class="label">Going out (this month)</span><span class="v out" id="sOut">—</span><span class="small muted" id="sOutNote"></span></div>
-    <div class="stat"><span class="label">Left over</span><span class="v" id="sNet">—</span><span class="small scn" id="sNetNote"></span></div>
+    <div class="stat"><span class="label" id="lIn">Coming in (this month)</span><span class="v in" id="sIn">—</span><span class="small muted" id="sInNote"></span></div>
+    <div class="stat"><span class="label" id="lOut">Going out (this month)</span><span class="v out" id="sOut">—</span><span class="small muted" id="sOutNote"></span></div>
+    <div class="stat"><span class="label" id="lNet">Left over</span><span class="v" id="sNet">—</span><span class="small scn" id="sNetNote"></span></div>
     <div class="stat" id="sEndWrap" hidden><span class="label">Total in 5 years</span><span class="v" id="sEnd">—</span><span class="small scn" id="sEndNote"></span></div>
     <div class="stat"><span class="label">Lowest checking balance, next 12 months</span><span class="v" id="sLow">—</span><span class="small muted" id="sLowDate"></span></div>
     <div class="stat"><span class="label">Keep on hand</span><span class="v warn" id="sKeep">—</span><span class="small muted">to never go below $0 in the next year. Counts checking accounts only: that is where bills come out; savings is left alone.</span></div>
@@ -233,6 +254,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
     <div class="tlhead">
       <h2>Account timeline</h2>
       <div class="zoom" role="group" aria-label="Zoom">
+        <button type="button" data-m="-12" aria-pressed="false" id="zPast" hidden>Past year</button>
         <button type="button" data-m="3" aria-pressed="false">3 months</button>
         <button type="button" data-m="12" aria-pressed="true">1 year</button>
         <button type="button" data-m="60" aria-pressed="false">5 years</button>
@@ -246,7 +268,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
   <div class="two">
     <section class="panel" aria-label="Where the money goes">
       <h2>Where it goes this month</h2>
-      <div class="tablewrap"><table id="catTable"><thead><tr><th>Category</th><th class="r">Amount</th><th style="width:40%"></th></tr></thead><tbody></tbody></table></div>
+      <div class="tablewrap"><table id="catTable"><thead><tr><th>Category</th><th class="r" id="thPlan">Amount</th><th class="r" id="thAct" hidden>Happened</th><th style="width:40%"></th></tr></thead><tbody></tbody></table></div>
     </section>
     <section class="panel goals" aria-label="Goals">
       <h2>Goals</h2>
@@ -346,6 +368,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
       <div class="field"><label for="aCat">Category</label><select id="aCat"></select></div>
       <div class="field"><label for="aAcc">Account</label><select id="aAcc"></select></div>
     </div>
+    <label class="inline small"><input type="checkbox" id="aXfer"> This is a transfer between my accounts <span class="muted" id="aXferNote"></span></label>
     <div class="field"><label for="aNote">Note</label><input id="aNote" placeholder="Optional"></div>
     <div class="confirm" id="aConfirm" hidden>Delete this transaction?</div>
     <div class="actions"><button type="button" class="danger" id="aDel" hidden>Delete</button><button type="button" id="aCancel">Cancel</button><button type="submit" class="primary">Save</button></div>
@@ -408,11 +431,24 @@ tfoot td { font-weight: 600; border-bottom: none; }
     const c = cats()[a.category] || { name: "Uncategorized", color: "#8a96a3" };
     return el("div", { class: "chip act", tabindex: "0", role: "button", style: `--c:${safeColor(c.color)}`, title: `Happened: ${a.description} · ${money(a.amount, true)} · ${c.name} · ${accNameOf(a.account)}`,
       onclick: (ev) => { ev.stopPropagation(); openActual(a.id); }, onkeydown: (ev) => { if (ev.key === "Enter") { ev.stopPropagation(); openActual(a.id); } } },
-      el("span", { class: "n" }, a.description), el("span", { class: "a " + (a.amount > 0 ? "in" : "out") }, money(a.amount, true)));
+      el("span", { class: "n" }, (a.xfer ? "⇄ " : "") + a.description), el("span", { class: "a " + (a.amount > 0 ? "in" : "out") }, money(a.amount, true)));
   };
+  // Matching (computed on the server): planned entries that happened get a check, missed ones a line through, actuals with no plan a dot.
+  const matchSets = () => { const m = S.match || {}; return { hit: new Map((m.matched || []).map((x) => [x.item + "|" + x.date, x])), byAct: new Map((m.matched || []).map((x) => [x.actual, x])), miss: new Set((m.missed || []).map((x) => x.item + "|" + x.date)), unp: new Set(m.unplanned || []) }; };
+  const dayStr = (n) => (n === 0 ? "on the day" : Math.abs(n) + (Math.abs(n) === 1 ? " day " : " days ") + (n > 0 ? "late" : "early"));
   const actualsOn = (k) => (S.actuals || []).filter((a) => a.date === k);
   // Up to and including today the calendar shows what really happened, solid; the plan's entries stay but fade.
-  const dayChips = (k, list) => { const past = parse(k) <= TODAY; return [...(past ? actualsOn(k).map(actChip) : []), ...list.map((e) => { const c = chip(e); if (past) c.classList.add("faded"); return c; })]; };
+  const dayChips = (k, list) => { const past = parse(k) <= TODAY, M = matchSets();
+    const acts = past ? actualsOn(k).map((a) => { const c = actChip(a), m = M.byAct.get(a.id);
+      if (a.xfer) c.classList.add("isx");
+      if (M.unp.has(a.id) && !a.xfer) { c.classList.add("unplanned"); c.title += " · not in your plan"; }
+      if (m) { const it = items()[m.item]; c.title += ` · planned: ${it ? it.name : m.item}, ${m.amount === 0 ? "same amount" : money(Math.abs(m.amount)) + (m.amount > 0 ? " more" : " less")}, ${dayStr(m.days)}`; }
+      return c; }) : [];
+    return [...acts, ...list.map((e) => { const c = chip(e), key = e.id + "|" + k, n = c.querySelector(".n");
+      if (M.hit.has(key)) { const m = M.hit.get(key); c.classList.add("hit"); n.textContent = "✓ " + n.textContent; c.title += ` · happened: ${m.amount === 0 ? "same amount" : money(Math.abs(m.amount)) + (m.amount > 0 ? " more" : " less")}, ${dayStr(m.days)}`; }
+      else if (M.miss.has(key)) { c.classList.add("missed"); c.title += " · did not happen"; }
+      else if (past) c.classList.add("faded");
+      return c; })]; };
 
   function render() {
     const y = S.year, m = S.monthNum - 1, its = items();
@@ -445,15 +481,41 @@ tfoot td { font-weight: 600; border-bottom: none; }
     if (S.lowest) { $("sLow").textContent = money(Math.round(S.lowest.balance)); $("sLow").className = "v " + (S.lowest.balance < 0 ? "out" : ""); $("sLowDate").textContent = "on " + parse(S.lowest.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); $("sKeep").textContent = money(Math.round(S.keep)); }
     else { $("sLow").textContent = "—"; $("sLowDate").textContent = "Add a checking account below"; $("sKeep").textContent = "—"; }
 
-    const tb = $("catTable").tBodies[0]; tb.replaceChildren();
-    const sorted = S.month.where; const max = sorted.length ? sorted[0].total : 1; const cs = cats();
-    if (!sorted.length) tb.append(el("tr", {}, el("td", { colspan: "3", class: "muted" }, "No bills this month.")));
-    for (const { category, total: v, label, transfer } of sorted) { const c = transfer ? { name: label || "Transfer", color: "#8a96a3" } : cs[category] || { name: "Uncategorized", color: "#8a96a3" };
-      tb.append(el("tr", {}, el("td", {}, el("span", { class: "swatch", style: `--c:${safeColor(c.color)}` }), c.name), el("td", { class: "r num" }, money(v)), el("td", {}, el("div", { class: "bar", style: `--c:${safeColor(c.color)};width:${(v / max * 100).toFixed(1)}%` })))); }
+    // a month that has begun and has real transactions also shows what happened, next to the plan
+    const AM = S.actualMonth, showAct = !!(AM && AM.count > 0 && new Date(S.year, S.monthNum - 1, 1) <= TODAY);
+    $("actStrip").hidden = !showAct;
+    for (const [id, t] of [["lIn", "Coming in"], ["lOut", "Going out"], ["lNet", "Left over"]]) $(id).textContent = showAct ? "Planned: " + t.toLowerCase() : t + " (this month)";
+    if (showAct) {
+      $("aIn").textContent = money(AM.in); $("aOut").textContent = money(AM.out); $("aNet").textContent = money(AM.left, true); $("aNet").className = "v " + (AM.left >= 0 ? "in" : "out");
+      const diff = (a, p) => Math.abs(a - p) < 0.5 ? "same as planned" : `${money(Math.round(a - p), true)} vs planned ${money(p)}`;
+      $("aInNote").textContent = (AM.transferIn ? `incl. ${money(AM.transferIn)} transfer in · ` : "") + diff(AM.in, S.month.in);
+      $("aOutNote").textContent = (AM.transferOut ? `incl. ${money(AM.transferOut)} transfer out · ` : "") + diff(AM.out, S.month.out);
+      $("aNetNote").textContent = diff(AM.left, S.month.left);
+    }
+    $("thPlan").textContent = showAct ? "Planned" : "Amount"; $("thAct").hidden = !showAct;
+    const tb = $("catTable").tBodies[0]; tb.replaceChildren(); const cs = cats();
+    const rowsC = new Map(), keyOf = (r) => r.transfer ? "__xfer" : r.category || "";
+    for (const r of S.month.where) rowsC.set(keyOf(r), { r, plan: r.total, real: 0 });
+    if (showAct) for (const r of AM.where) { const o = rowsC.get(keyOf(r)) || { r, plan: 0, real: 0 }; o.real = r.total; rowsC.set(keyOf(r), o); }
+    const sorted = [...rowsC.values()].sort((a, b) => Math.max(b.plan, b.real) - Math.max(a.plan, a.real)); const max = sorted.length ? Math.max(sorted[0].plan, sorted[0].real) || 1 : 1;
+    if (!sorted.length) tb.append(el("tr", {}, el("td", { colspan: showAct ? "4" : "3", class: "muted" }, "No bills this month.")));
+    for (const { r, plan: v, real } of sorted) { const c = r.transfer ? { name: r.label || "Transfer", color: "#8a96a3" } : cs[r.category] || { name: "Uncategorized", color: "#8a96a3" }, col = safeColor(c.color);
+      const bars = showAct ? el("div", { class: "barpair" }, el("div", { class: "bar planned", title: "Planned", style: `--c:${col};width:${(v / max * 100).toFixed(1)}%` }), el("div", { class: "bar real", title: "Happened", style: `--c:${col};width:${(real / max * 100).toFixed(1)}%` })) : el("div", { class: "bar", style: `--c:${col};width:${(v / max * 100).toFixed(1)}%` });
+      tb.append(el("tr", {}, el("td", {}, el("span", { class: "swatch", style: `--c:${col}` }), c.name), el("td", { class: "r num" }, money(v)), showAct ? el("td", { class: "r num" }, money(real)) : null, el("td", {}, bars))); }
 
-    renderTx(); renderScenario(); renderGroups(); renderWarnings(); renderGoals(); renderAccounts(); renderCats(); renderItems(); renderTimeline();
+    renderTx(); renderAnchor(); renderScenario(); renderGroups(); renderWarnings(); renderGoals(); renderAccounts(); renderCats(); renderItems(); renderTimeline();
   }
 
+  // "Set Checking to $X as of DATE (from the statement)": one click, never automatic
+  function renderAnchor() {
+    const box = $("anchorBox"), list = S.reanchor || []; box.hidden = !list.length; box.replaceChildren();
+    for (const r of list) {
+      const a = S.data.accounts.find((x) => x.id === r.account); if (!a) continue;
+      const btn = el("button", { class: "primary" }, `Set ${r.name} to ${money(r.balance)} as of ${longDate(r.asOf)} (from the statement)`);
+      btn.addEventListener("click", () => save("accounts", { ...a, balance: r.balance, asOf: r.asOf }));
+      box.append(el("div", { class: "arow" }, btn, el("span", { class: "small muted" }, Math.abs(r.difference) < 0.005 ? `Your transactions add up to the same ${money(r.computed)}.` : `Your transactions add up to ${money(r.computed)}: the statement is ${money(Math.abs(r.difference))} ${r.difference > 0 ? "higher" : "lower"}.`)));
+    }
+  }
   function renderGoals() {
     const g = S.data.goals || {}; const monthly = Number(g.monthly || 0), P = S.goalsProgress;
     if (document.activeElement !== $("gMonthly")) $("gMonthly").value = monthly || "";
@@ -585,8 +647,11 @@ tfoot td { font-weight: 600; border-bottom: none; }
     if (!tlCache || tlCache.gen !== tlGen) tlCache = { gen: tlGen, ...tlSeries() };
     const { ser, ev, ND, days } = tlCache; if (tlHover && tlHover.gen !== tlGen) tlHover = null;
     legend.replaceChildren(...ser.map((s) => el("button", { type: "button", "aria-pressed": String(tlOn.get(s.id)), onclick: () => { tlOn.set(s.id, !tlOn.get(s.id)); renderTimeline(); } }, el("span", { class: "swatch" + (s.dashed ? " dash" : ""), style: `--c:${s.color}` }), s.name)));
-    for (const b of document.querySelectorAll(".zoom button")) b.setAttribute("aria-pressed", String(+b.dataset.m === zoomM));
-    const w0 = 0, w1 = Math.min(ND, Math.round(ND * zoomM / 60) || ND);
+        const tn = Math.max(0, dayNum(T.today || T.start) - dayNum(T.start)), hasHist = tn > 0, zm = zoomM < 0 && !hasHist ? 12 : zoomM;
+    $("zPast").hidden = !hasHist; for (const b of document.querySelectorAll(".zoom button")) b.setAttribute("aria-pressed", String(+b.dataset.m === zm));
+    // with history the windows reach back from today: a month before the 3-month view, three before the year, twelve before 5 years; "Past year" shows the last year and a month ahead
+    const w0 = !hasHist ? 0 : zm < 0 ? Math.max(0, tn - 365) : Math.max(0, tn - (zm === 3 ? 30 : zm === 12 ? 91 : 365));
+    const w1 = zm < 0 ? Math.min(ND, tn + 30) : Math.min(ND, tn + (Math.round((ND - tn) * zm / 60) || ND - tn));
     const full = Math.max(260, $("tlBox").clientWidth), H = full < 520 ? 260 : 340;
     const ml = full < 520 ? 44 : 54, mr = 12, mt = 10, mb = 24, W = full - ml - mr, ph = H - mt - mb;
     const vis = ser.filter((s) => tlOn.get(s.id));
@@ -599,13 +664,14 @@ tfoot td { font-weight: 600; border-bottom: none; }
     svg.setAttribute("width", full); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${full} ${H}`); svg.replaceChildren();
     for (let v = lo; v <= hi + step / 2; v += step) { svg.append(mk("line", { class: "grid", x1: ml, x2: ml + W, y1: y(v), y2: y(v) }), mk("text", { x: ml - 6, y: y(v) + 4, "text-anchor": "end" }, compact(v))); }
     const d0 = parse(T.start); const monthPx = W / ((w1 - w0) / 30.44), nm = [1, 2, 3, 6, 12, 24].find((n) => monthPx * n >= 55) || 24;
-    for (let k = 1; ; k++) { const d = new Date(d0.getFullYear(), d0.getMonth() + k, 1); if (d.getMonth() % nm !== 0 && nm > 1) continue; if (nm === 24 && d.getFullYear() % 2) continue; const n = dayNum(ymd(d)) - dayNum(T.start); if (n > w1) break;
+    for (let k = 1; ; k++) { const d = new Date(d0.getFullYear(), d0.getMonth() + k, 1); if (d.getMonth() % nm !== 0 && nm > 1) continue; if (nm === 24 && d.getFullYear() % 2) continue; const n = dayNum(ymd(d)) - dayNum(T.start); if (n > w1) break; if (n < w0) continue;
       svg.append(mk("line", { class: "grid", x1: X(n), x2: X(n), y1: mt, y2: mt + ph }), mk("text", { x: X(n), y: H - 6, "text-anchor": "middle" }, fmtDay(n + dayNum(T.start), nm >= 6 || d.getMonth() === 0 ? { month: "short", year: "2-digit" } : { month: "short" }))); }
     svg.append(mk("line", { class: "zero", x1: ml, x2: ml + W, y1: y(0), y2: y(0) }));
     const g = mk("g", { transform: `translate(${ml} 0)` });
     for (const s of [...vis.filter((x) => x.dashed), ...vis.filter((x) => !x.dashed)]) // the plan's dashed line goes underneath
       g.append(mk("path", s.dashed ? { class: "line", d: tlPath(s, w0, w1, W, y), stroke: s.color, "stroke-width": 1.2, "stroke-dasharray": "5 4" } : { class: "line", d: tlPath(s, w0, w1, W, y), stroke: s.color }));
     svg.append(g);
+    if (hasHist && tn >= w0 && tn <= w1) svg.append(mk("line", { class: "todayline", x1: X(tn), x2: X(tn), y1: mt, y2: mt + ph }), mk("text", { class: "todaylbl", x: X(tn) + 4, y: mt + 10 }, "today"));
     const cur = mk("g", {}); svg.append(cur);
     tlCtx = { ser, vis, ev, days, w0, w1, W, ml, mt, ph, y, X, mk, cur, full, H };
     drawHover();
@@ -621,8 +687,8 @@ tfoot td { font-weight: 600; border-bottom: none; }
     for (const s of c.vis) { const v = s.V[lowerIdx(s.D, n) - 1]; c.cur.append(c.mk("circle", { class: "dot", cx: x, cy: c.y(v), r: 4, fill: s.color })); }
     const accName = Object.fromEntries(T.accounts.map((a) => [a.id, a.name]));
     tip.replaceChildren(el("div", { class: "when" }, fmtDay(n + dayNum(T.start), { weekday: "short", month: "short", day: "numeric", year: "numeric" })),
-      ...todays.map((e) => el("div", { class: "ev" }, el("div", { class: "top" }, el("span", {}, (e.transfer ? "⇄ " : "") + e.name), el("span", { class: "num " + (e.transfer ? "muted" : e.amount > 0 ? "in" : "out") }, money(e.amount, true))),
-        el("div", { class: "muted" }, `${e.transfer ? "⇄ " : ""}${accName[e.account] || e.account} → ${money(e.balance)}` + (tlOn.get("__total") ? ` · total ${money(e.total)}` : "")))),
+      ...todays.map((e) => el("div", { class: "ev" }, el("div", { class: "top" }, el("span", {}, (e.transfer ? "⇄ " : "") + e.name + (e.actual ? "" : T.today && e.date < T.today ? " (planned)" : "")), el("span", { class: "num " + (e.transfer ? "muted" : e.amount > 0 ? "in" : "out") }, money(e.amount, true))),
+        el("div", { class: "muted" }, `${e.actual ? "happened · " : ""}${accName[e.account] || e.account} → ${money(e.balance)}` + (tlOn.get("__total") ? ` · total ${money(e.total)}` : "")))),
       ...(pl ? [el("div", { class: "ev" }, el("div", { class: "top" }, el("span", {}, "Scenario total"), el("span", { class: "num" }, money(tot.V[lowerIdx(tot.D, n) - 1]))),
         el("div", { class: "top muted" }, el("span", {}, "My plan (total)"), el("span", { class: "num" }, money(pl.V[lowerIdx(pl.D, n) - 1]))))] : []));
     tip.hidden = false;
@@ -726,6 +792,8 @@ tfoot td { font-weight: 600; border-bottom: none; }
     $("actTitle").textContent = a ? "Change transaction" : "Record what happened";
     setDir(a ? (a.amount > 0 ? 1 : -1) : (dir || -1));
     $("aAmount").value = a ? Math.abs(a.amount) : ""; $("aDate").value = a ? a.date : (dateKey || S.today); $("aDesc").value = a ? a.description : ""; $("aNote").value = a ? a.note || "" : "";
+    $("aXfer").checked = !!(a && a.xfer); $("aXfer").disabled = !!(a && a.pair);
+    $("aXferNote").textContent = a && a.pair ? "(paired with the other side, " + ((S.actuals || []).find((x) => x.id === a.pair) ? accNameOf((S.actuals.find((x) => x.id === a.pair)).account) : "another account") + ")" : "";
     $("aCat").replaceChildren(el("option", { value: "" }, "Uncategorized"), ...[...S.data.categories].sort((x, y) => String(x.name).localeCompare(String(y.name))).map((c) => el("option", { value: c.id }, c.name))); $("aCat").value = a ? a.category : "";
     const list = accounts(); $("aAcc").replaceChildren(...list.map((x) => el("option", { value: x.id }, accLabel(x)))); $("aAcc").value = a ? a.account : accOf("");
     $("aDel").hidden = !a; $("aConfirm").hidden = true; delete $("aDel").dataset.armed; $("aDel").textContent = "Delete";
@@ -742,7 +810,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
     const id = editingAct; closeActual(); try { await api("DELETE", "/api/actuals/" + encodeURIComponent(id)); await load("Removed."); } catch (e) { setStatus("Couldn't remove: " + e.message, true); } };
   $("actSheet").addEventListener("submit", async (e) => { e.preventDefault();
     const amt = Math.abs(Number($("aAmount").value)); if (!(amt > 0) || !$("aDesc").value.trim() || !$("aDate").value) return;
-    const doc = { date: $("aDate").value, amount: actDir * amt, account: $("aAcc").value, description: $("aDesc").value.trim(), category: $("aCat").value, note: $("aNote").value.trim() }; if (editingAct) doc.id = editingAct;
+    const doc = { date: $("aDate").value, amount: actDir * amt, account: $("aAcc").value, description: $("aDesc").value.trim(), category: $("aCat").value, note: $("aNote").value.trim(), transfer: $("aXfer").checked && !$("aXfer").disabled }; if (editingAct) doc.id = editingAct;
     try { await api("POST", "/api/actuals", doc); closeActual(); await load("Saved."); } catch (err) { setStatus("Couldn't save: " + err.message, true); } });
 
   // import: a .json file names its account; a .csv needs one chosen here
@@ -784,7 +852,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
     if (group && !S.groups.includes(group)) { group = ""; saveGroup(); S = await api("GET", "/api/state" + qs(view ? { month: view } : {})); } // that group is gone
     if (scenario && !S.scenario) { scenario = ""; saveScenario(); } // that scenario is gone: the server sent the plan
     TODAY = parse(S.today); view = S.year + "-" + pad(S.monthNum);
-    const key = S.today + group + scenario + JSON.stringify([S.data.items, S.data.accounts, S.data.scenarios]); // the timeline only changes with the data, the group or the date
+    const key = S.today + group + scenario + JSON.stringify([S.data.items, S.data.accounts, S.data.scenarios, S.data.imports, S.actualsKey]); // the timeline only changes with the data, the group or the date
     if (key !== tlData) { T = await api("GET", "/api/timeline" + qs({})); tlData = key; tlGen++; tlHover = null; }
     render();
     if (msg) setStatus(msg);
