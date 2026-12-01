@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import __version__
-from .model import REPEATS, compute
+from .model import REPEATS, compute, timeline
 from .store import COLLECTIONS, Conflict, Invalid
 
 UI = Path(__file__).parent / "ui"
@@ -65,6 +65,11 @@ def make_handler(store):
                                 "year": y, "monthNum": m, "version": __version__})
                     return out
                 return self.guarded(state)
+            if path == "/api/timeline":
+                def tl():
+                    data = store.money()
+                    return timeline(data["accounts"], data["items"], today())
+                return self.guarded(tl)
             self.send(404, {"error": "not found"})
 
         def do_POST(self):

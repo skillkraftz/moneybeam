@@ -20,6 +20,7 @@ DEMO = {
     "accounts": [
         {"id": "chk", "name": "Checking", "kind": "cash", "balance": 900, "asOf": "2026-06-10"},
         {"id": "sav", "name": "Savings", "kind": "cash", "balance": 2500, "asOf": "2026-06-10"},
+        {"id": "biz", "name": "Studio account", "kind": "cash", "balance": 1800, "asOf": "2026-06-10"},
         {"id": "snap", "name": "SNAP card", "kind": "snap", "balance": 120, "asOf": "2026-06-10"},
     ],
     "items": [
@@ -31,6 +32,9 @@ DEMO = {
         {"id": "net", "kind": "bill", "name": "Internet", "amount": 60, "start": "2026-06-30", "repeat": "monthly", "category": "util", "account": "chk"},
         {"id": "groc", "kind": "bill", "name": "Groceries", "amount": 250, "start": "2026-06-06", "repeat": "monthly", "category": "food", "account": "snap"},
         {"id": "ins", "kind": "bill", "name": "Car insurance", "amount": 540, "start": "2026-06-22", "repeat": "semiannual", "category": "car", "account": "chk"},
+        {"id": "client", "kind": "deposit", "name": "Client invoice", "amount": 2400, "start": "2026-06-15", "repeat": "monthly", "category": "gig", "account": "biz"},
+        {"id": "rentbiz", "kind": "bill", "name": "Studio rent", "amount": 1100, "start": "2026-06-01", "repeat": "monthly", "category": "home", "account": "biz"},
+        {"id": "tax", "kind": "bill", "name": "Quarterly tax", "amount": 900, "start": "2026-06-30", "repeat": "quarterly", "category": "util", "account": "biz"},
         {"id": "movie", "kind": "bill", "name": "Movie night", "amount": 35, "start": "2026-06-13", "repeat": "once", "category": "fun", "account": "chk"},
     ],
     "goals": {"monthly": 650, "saveLabel": "Emergency fund", "saveTarget": 6000},
@@ -72,15 +76,36 @@ def main():
                 page.click("#addBill")
                 page.fill("#fName", "Test bill")
                 page.fill("#fAmount", "42")
-                page.fill("#fDate", "2026-06-15")
+                page.fill("#fDate", "2026-06-26")
                 page.click("#saveBtn")
-                cell = page.locator(".cal .day:not(.other)").nth(14)
+                cell = page.locator(".cal .day:not(.other)").nth(25)
                 cell.locator(".chip").wait_for()
                 assert "Test bill" in cell.inner_text()
                 cell.locator(".chip").click()
                 page.click("#delBtn"); page.click("#delBtn")
-                page.wait_for_function("document.querySelectorAll('.cal .day:not(.other)')[14].querySelectorAll('.chip').length === 0")
+                page.wait_for_function("document.querySelectorAll('.cal .day:not(.other)')[25].querySelectorAll('.chip').length === 0")
                 print("add/delete in the browser: ok")
+            tl = page.locator("section[aria-label=Timeline]")
+            tl.scroll_into_view_if_needed()
+            assert tl.locator("#tlSvg path.line").count() >= 1, "no chart lines"
+            tl.screenshot(path=str(out / f"timeline-{name}.png"))
+            if name == "calendar":  # zoom presets, legend toggles, hover tooltip
+                tl.locator("button[data-m='60']").click()
+                tl.screenshot(path=str(out / "timeline-5years.png"))
+                tl.locator("button[data-m='12']").click()
+                n_before = tl.locator("#tlSvg path.line").count()
+                tl.locator("#tlLegend button", has_text="Savings").click()
+                assert tl.locator("#tlSvg path.line").count() == n_before - 1, "legend toggle did nothing"
+                box = page.locator("#tlSvg").bounding_box()
+                page.mouse.move(box["x"] + box["width"] * 0.3, box["y"] + 150)
+                page.wait_for_selector("#tlTip:not([hidden])")
+                print("tooltip:", page.inner_text("#tlTip").replace("\n", " | "))
+                tl.screenshot(path=str(out / "timeline-hover.png"))
+            if name == "phone":
+                box = page.locator("#tlSvg").bounding_box()
+                page.mouse.click(box["x"] + box["width"] * 0.4, box["y"] + 120)
+                page.wait_for_selector("#tlTip:not([hidden])")
+                tl.screenshot(path=str(out / "timeline-phone-tap.png"))
             if name == "phone":  # the agenda replaces the grid
                 assert page.is_visible("#agenda") and not page.is_visible("#cal")
         br.close()

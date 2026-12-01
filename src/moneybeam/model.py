@@ -120,6 +120,49 @@ def projection(accounts, items, today, days=366):
     return {"today": round(today_bal, 2), "days": out, "lowest": lowest, "keep": keep}
 
 
+def timeline(accounts, items, today, years=5):
+    """Every deposit and bill that moves cash, one event per occurrence, today .. today+years, in date order.
+    Same rules as `projection`: a cash account counts from its 'asOf' day, items with no (or an unknown)
+    account move the first cash account, SNAP is left out. Each account starts at its balance rolled forward to
+    the start of today; the events on today itself are in the list.
+    Returns {"start", "end", "accounts": [{id, name, start}], "startTotal", "events": [{date, item, name,
+    amount (signed), account, balance (of that account after it), total (all cash after it)}]}.
+    Callers that later add transfers or real transactions only need to feed the same event shape."""
+    cash = [a for a in accounts if a.get("kind", "cash") == "cash"]
+    end = add_months(today, years * 12)
+    if not cash:
+        return {"start": today.isoformat(), "end": end.isoformat(), "accounts": [], "startTotal": 0.0, "events": []}
+    kinds = {a["id"]: a.get("kind", "cash") for a in accounts}
+    asof = {a["id"]: parse(a["asOf"]) for a in cash}
+    bal = {a["id"]: float(a["balance"]) for a in cash}
+    rows = []
+    for d, lst in events(items, min(asof.values()) + timedelta(days=1), end).items():
+        for it, amt in lst:
+            acc = it.get("account")
+            if acc not in kinds:
+                acc = cash[0]["id"]
+            if kinds[acc] == "snap" or asof[acc] >= d:
+                continue
+            rows.append((d, -amt, it["id"], it, amt, acc))
+    rows.sort(key=lambda r: r[:3])
+    for d, _, _, _, amt, acc in rows:
+        if d < today:
+            bal[acc] += amt
+    start = {a["id"]: round(bal[a["id"]], 2) for a in cash}
+    total = sum(bal.values())
+    out = []
+    for d, _, _, it, amt, acc in rows:
+        if d < today:
+            continue
+        bal[acc] += amt
+        total += amt
+        out.append({"date": d.isoformat(), "item": it["id"], "name": it["name"], "amount": amt, "account": acc,
+                    "balance": round(bal[acc], 2), "total": round(total, 2)})
+    return {"start": today.isoformat(), "end": end.isoformat(),
+            "accounts": [{"id": a["id"], "name": a["name"], "start": start[a["id"]]} for a in cash],
+            "startTotal": round(sum(start.values()), 2), "events": out}
+
+
 def month_range(year, month):
     return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
 
