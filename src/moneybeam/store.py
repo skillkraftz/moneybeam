@@ -3,16 +3,18 @@ Top-level keys are areas: "money" now; a later pantry/kitchen part gets its own 
 import json
 import os
 import re
+import shutil
 import tempfile
 import threading
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
-from .model import REPEATS
+from .model import DEFAULT_GROUP, REPEATS
 
 DEFAULT_PATH = "~/.local/share/moneybeam/money.json"
 AREA = "money"
-KINDS = ("cash", "snap")
+KINDS = ("checking", "savings", "credit", "snap")
+ITEM_KINDS = ("deposit", "bill", "transfer")
 COLLECTIONS = ("items", "categories", "accounts")
 
 
@@ -33,7 +35,8 @@ GOAL_KEYS = ("monthly", "saveTarget", "saveLabel")
 
 def migrate(m):
     """Bring older files up to date in memory (the next write saves them): goals.savings{label,amount}
-    became saveLabel/saveTarget, and accounts got an 'order'. Nothing is dropped."""
+    became saveLabel/saveTarget, accounts got an 'order', kind 'cash' became 'checking', and accounts got a
+    'group' (Personal) and 'inOnly' (false). Nothing is dropped."""
     g = dict(m.get("goals") or {})
     sv = g.pop("savings", None)
     for k, v in (("monthly", 0), ("saveTarget", 0), ("saveLabel", "")):
@@ -46,7 +49,19 @@ def migrate(m):
     m["goals"] = g
     for i, a in enumerate(m.get("accounts", [])):
         a.setdefault("order", i)
+        if a.get("kind", "cash") == "cash":
+            a["kind"] = "checking"
+        a["group"] = str(a.get("group") or DEFAULT_GROUP)
+        a["inOnly"] = bool(a.get("inOnly", False))
     return m
+
+
+def is_old(m):
+    """True when a raw money dict is in an older format than migrate() produces."""
+    if "savings" in (m.get("goals") or {}):
+        return True
+    return any(a.get("kind", "cash") == "cash" or "order" not in a or "group" not in a or "inOnly" not in a
+               for a in m.get("accounts", []))
 
 
 def has_money(money):
@@ -98,6 +113,9 @@ class Store:
     def save_money(self, money):
         with self.lock:
             allv = self.load_all()
+            if self.path.exists() and is_old(allv.get(AREA, {})):  # the first write to an old file keeps a copy
+                shutil.copy2(self.path, self.path.with_name(
+                    self.path.name + datetime.now().strftime(".bak-%Y%m%d-%H%M%S")))
             allv[AREA] = money
             self.path.parent.mkdir(parents=True, exist_ok=True)
             fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".money-", suffix=".tmp")
@@ -138,7 +156,7 @@ class Store:
             m = self.money()
             if coll == "categories" and any(i.get("category") == id_ for i in m["items"]):
                 raise Conflict("this category is still used by an item")
-            if coll == "accounts" and any(i.get("account") == id_ for i in m["items"]):
+            if coll == "accounts" and any(id_ in (i.get("account"), i.get("to")) for i in m["items"]):
                 raise Conflict("this account is still used by an item")
             m[coll] = [r for r in m[coll] if r["id"] != id_]
             self.save_money(m)
@@ -186,12 +204,17 @@ def clean_account(o, m):
     name = str(o.get("name", "")).strip()
     if not name:
         raise Invalid("account: a name is needed")
-    kind = o.get("kind", "cash")
+    kind = o.get("kind", "checking")
+    kind = "checking" if kind == "cash" else kind
     if kind not in KINDS:
-        raise Invalid("account: kind must be cash or snap")
+        raise Invalid("account: kind must be checking, savings, credit or snap")
+    if kind == "snap" and o.get("id") and any(i.get("kind") == "transfer" and o["id"] in (i.get("account"), i.get("to"))
+                                              for i in m["items"]):
+        raise Invalid("account: a transfer uses this account, so it cannot be SNAP")
     asof = o.get("asOf") or date.today().isoformat()
     check_date(asof, "account updated date")
     out = {"name": name, "kind": kind, "balance": number(o.get("balance", 0), "balance"), "asOf": asof,
+           "group": str(o.get("group") or "").strip() or DEFAULT_GROUP, "inOnly": bool(o.get("inOnly")),
            "order": int(number(o.get("order", len(m["accounts"])), "order"))}
     if o.get("id"):
         out["id"] = str(o["id"])
@@ -202,11 +225,11 @@ def clean_item(o, m):
     name = str(o.get("name", "")).strip()
     if not name:
         raise Invalid("item: a name is needed")
-    if o.get("kind") not in ("deposit", "bill"):
-        raise Invalid("item: kind must be deposit or bill")
+    if o.get("kind") not in ITEM_KINDS:
+        raise Invalid("item: kind must be deposit, bill or transfer")
     amount = number(o.get("amount"), "amount")
-    if amount < 0:
-        raise Invalid("amount: must not be negative")
+    if amount < 0 or (o["kind"] == "transfer" and amount == 0):
+        raise Invalid("amount: must be positive" if o["kind"] == "transfer" else "amount: must not be negative")
     check_date(o.get("start"), "first date")
     rep = o.get("repeat", "once")
     if rep not in REPEATS:
@@ -220,9 +243,23 @@ def clean_item(o, m):
     acc = o.get("account") or ""
     if acc and acc not in {a["id"] for a in m["accounts"]}:
         raise Invalid("account: unknown")
+    to = o.get("to") or ""
+    if o["kind"] == "transfer":
+        kinds = {a["id"]: ("checking" if a.get("kind") == "cash" else a.get("kind")) for a in m["accounts"]}
+        if not acc or not to:
+            raise Invalid("transfer: a From and a To account are needed")
+        if acc not in kinds or to not in kinds:
+            raise Invalid("transfer: unknown account")
+        if acc == to:
+            raise Invalid("transfer: From and To must be different accounts")
+        if "snap" in (kinds[acc], kinds[to]):
+            raise Invalid("transfer: SNAP accounts cannot be part of a transfer")
+        cat = ""
     out = {"kind": o["kind"], "name": name, "amount": amount, "start": o["start"], "repeat": rep,
            "category": cat, "account": acc, "note": str(o.get("note", "")),
            "goal": bool(o.get("goal")) and o["kind"] == "deposit"}
+    if o["kind"] == "transfer":
+        out["to"] = to
     if end:
         out["end"] = end
     if o.get("id"):

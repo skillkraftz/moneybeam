@@ -73,6 +73,14 @@ td.in, .num.in { color: var(--in); } .num.out { color: var(--out); }
 .chip .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .chip .a { font-family: var(--f-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .chip .a.in { color: var(--in); } .chip .a.out { color: var(--out); }
+.chip.xfer { --c: var(--muted); background: transparent; border: 1px dashed var(--muted); border-left-width: 4px; color: var(--muted); }
+.chip .a.xfer { color: var(--muted); }
+.groupPick { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; }
+.warnbox { border-color: var(--warn); }
+.warnbox ul { margin: 6px 0 0; padding-left: 1.2em; display: grid; gap: 3px; }
+.warnbox h2 { color: var(--warn); font-size: 1rem; }
+.accTable input[type=text] { width: 100%; min-width: 7.5em; }
+.accTable select { max-width: 9em; }
 .agenda { display: none; }
 .agenda .row { display: grid; grid-template-columns: 4.2em 1fr auto; gap: 8px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .agenda .row .d { font-weight: 600; font-size: 0.85rem; }
@@ -131,7 +139,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
 .field { display: grid; gap: 4px; }
 .field label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .seg button { border: none; border-radius: 0; }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
@@ -146,6 +154,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
     <div>
       <h1>Money Calendar</h1>
       <div class="status" id="status">Loading your bills and deposits…</div>
+      <label class="groupPick"><span class="label">View</span><select id="groupSel" aria-label="Show one group of accounts"><option value="">All</option></select></label>
     </div>
     <div class="monthnav">
       <button id="prev" aria-label="Previous month">‹</button>
@@ -154,26 +163,29 @@ tfoot td { font-weight: 600; border-bottom: none; }
       <button id="todayBtn">Today</button>
       <button class="primary" id="addDeposit">+ Deposit</button>
       <button class="primary" id="addBill">+ Bill</button>
+      <button class="primary" id="addTransfer">+ Transfer</button>
     </div>
   </header>
 
+  <section class="panel warnbox" id="warnBox" aria-label="Warnings" hidden></section>
+
   <section class="panel strip" aria-label="This month at a glance">
-    <div class="stat"><span class="label">Coming in (this month)</span><span class="v in" id="sIn">—</span></div>
-    <div class="stat"><span class="label">Going out (this month)</span><span class="v out" id="sOut">—</span></div>
+    <div class="stat"><span class="label">Coming in (this month)</span><span class="v in" id="sIn">—</span><span class="small muted" id="sInNote"></span></div>
+    <div class="stat"><span class="label">Going out (this month)</span><span class="v out" id="sOut">—</span><span class="small muted" id="sOutNote"></span></div>
     <div class="stat"><span class="label">Left over</span><span class="v" id="sNet">—</span></div>
-    <div class="stat"><span class="label">Lowest balance, next 12 months</span><span class="v" id="sLow">—</span><span class="small muted" id="sLowDate"></span></div>
-    <div class="stat"><span class="label">Keep on hand</span><span class="v warn" id="sKeep">—</span><span class="small muted">to never go below $0 in the next year</span></div>
+    <div class="stat"><span class="label">Lowest checking balance, next 12 months</span><span class="v" id="sLow">—</span><span class="small muted" id="sLowDate"></span></div>
+    <div class="stat"><span class="label">Keep on hand</span><span class="v warn" id="sKeep">—</span><span class="small muted">to never go below $0 in the next year. Counts checking accounts only: that is where bills come out; savings is left alone.</span></div>
   </section>
 
   <section class="panel" aria-label="Calendar">
     <div class="cal" id="cal"></div>
     <div class="agenda" id="agenda"></div>
-    <p class="small muted" style="margin:10px 0 0">Tap a day to add something on that date. Tap an entry to change it. The small number at the bottom of each day is your projected cash balance at the end of that day (SNAP not included).</p>
+    <p class="small muted" style="margin:10px 0 0">Tap a day to add something on that date. Tap an entry to change it. The small number at the bottom of each day is your projected checking balance at the end of that day (savings, cards and SNAP not included). A dashed entry with an arrow is a transfer between accounts.</p>
   </section>
 
   <section class="panel" aria-label="Timeline">
     <div class="tlhead">
-      <h2>Cash timeline</h2>
+      <h2>Account timeline</h2>
       <div class="zoom" role="group" aria-label="Zoom">
         <button type="button" data-m="3" aria-pressed="false">3 months</button>
         <button type="button" data-m="12" aria-pressed="true">1 year</button>
@@ -181,8 +193,8 @@ tfoot td { font-weight: 600; border-bottom: none; }
       </div>
     </div>
     <div class="legend" id="tlLegend"></div>
-    <div class="chartbox" id="tlBox"><svg id="tlSvg" role="img" aria-label="Cash balance over time, one step per bill or deposit"></svg><div class="tip" id="tlTip" hidden></div></div>
-    <p class="small muted" style="margin:6px 0 0" id="tlNote">Each step is one bill or deposit on its real date. Hover (or tap) to see what happened that day. SNAP not included.</p>
+    <div class="chartbox" id="tlBox"><svg id="tlSvg" role="img" aria-label="Account balances over time, one step per bill, deposit or transfer"></svg><div class="tip" id="tlTip" hidden></div></div>
+    <p class="small muted" style="margin:6px 0 0" id="tlNote">Each step is one bill, deposit or transfer on its real date. Total is net worth: checking + savings − what you owe on cards. A card sits below $0. Hover (or tap) to see what happened that day. SNAP not included.</p>
   </section>
 
   <div class="two">
@@ -211,8 +223,8 @@ tfoot td { font-weight: 600; border-bottom: none; }
   <div class="two">
     <section class="panel" aria-label="Accounts">
       <div class="inline" style="justify-content:space-between"><h2>Accounts</h2><button id="addAccount">+ Account</button></div>
-      <div class="tablewrap"><table id="accTable"><thead><tr><th>Account</th><th>Kind</th><th class="r">Balance</th><th>Updated</th><th></th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
-      <p class="small muted" style="margin:6px 0 0">Type a balance to update it; the date updates too. Projections start from these balances.</p>
+      <div class="tablewrap"><table id="accTable" class="accTable"><thead><tr><th>Account</th><th>Kind</th><th>Group</th><th title="Warn if a bill or transfer takes money out">Only in</th><th class="r">Balance</th><th>Updated</th><th></th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+      <p class="small muted" style="margin:6px 0 0">Type a balance to update it; the date updates too. Projections start from these balances. For a credit card, type the amount you owe. "Only in" is a warning flag for accounts like a down payment: money going out of one shows up at the top, it is never blocked.<datalist id="groupList"></datalist></p>
     </section>
     <section class="panel" aria-label="Categories">
       <div class="inline" style="justify-content:space-between"><h2>Categories</h2><button id="addCat">+ Category</button></div>
@@ -233,6 +245,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
     <div class="seg" role="group" aria-label="Kind">
       <button type="button" id="kDeposit" aria-pressed="false">Deposit</button>
       <button type="button" id="kBill" aria-pressed="true">Bill</button>
+      <button type="button" id="kTransfer" aria-pressed="false">Transfer</button>
     </div>
     <div class="field"><label for="fName">Name</label><input id="fName" required placeholder="e.g. Rent"></div>
     <div class="grid2">
@@ -248,9 +261,10 @@ tfoot td { font-weight: 600; border-bottom: none; }
       <div class="field"><label for="fEnd">Stops after (optional)</label><input id="fEnd" type="date"></div>
     </div>
     <div class="grid2">
-      <div class="field"><label for="fCat">Category</label><select id="fCat"></select></div>
-      <div class="field"><label for="fAcc">Account</label><select id="fAcc"></select></div>
+      <div class="field" id="catWrap"><label for="fCat">Category</label><select id="fCat"></select></div>
+      <div class="field"><label for="fAcc" id="lAcc">Account</label><select id="fAcc"></select></div>
     </div>
+    <div class="field" id="toWrap" hidden><label for="fTo">To</label><select id="fTo"></select></div>
     <label class="inline small" id="goalWrap"><input type="checkbox" id="fGoal"> Counts toward my income goal</label>
     <div class="field"><label for="fNote">Note</label><input id="fNote" placeholder="Optional"></div>
     <div class="confirm" id="confirmText" hidden>Delete this entry and every repeat of it?</div>
@@ -278,11 +292,22 @@ tfoot td { font-weight: 600; border-bottom: none; }
   const items = () => Object.fromEntries(S.data.items.map((i) => [i.id, i]));
   const cats = () => Object.fromEntries(S.data.categories.map((c) => [c.id, c]));
   const accounts = () => [...S.data.accounts].sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(b.name));
-  const accOf = (id) => { const a = accounts(); return a.find((x) => x.id === id) ? id : (a.find((x) => x.kind !== "snap") || {}).id || ""; };
+  const KIND_LABEL = { checking: "Checking", savings: "Savings", credit: "Credit card", snap: "SNAP" };
+  const kindOf = (a) => (a.kind === "cash" || !a.kind ? "checking" : a.kind);
+  const groupOf = (a) => a.group || "Personal";
+  const accNameOf = (id) => (accounts().find((x) => x.id === id) || {}).name || id || "";
+  // The group picker's choice ("" = all) is remembered in this browser.
+  let group = ""; try { group = localStorage.getItem("moneybeam-group") || ""; } catch (e) { /* no storage: start at All */ }
+  const accOf = (id) => { const a = accounts(); if (a.find((x) => x.id === id)) return id; const mine = a.filter((x) => kindOf(x) !== "snap"); return (mine.find((x) => !group || groupOf(x) === group) || mine[0] || {}).id || ""; };
 
   function catOf(it) { return cats()[it.category] || { name: "Uncategorized", color: "#8a96a3" }; }
   function safeColor(c) { return /^#[0-9a-fA-F]{3,8}$/.test(c || "") ? c : "#8a96a3"; }
   function chip(e) {
+    if (e.it.kind === "transfer") { // a transfer: dashed, neutral, with an arrow; signed only when it crosses the view
+      const shown = e.amt ? money(e.amt, true) : money(e.it.amount);
+      return el("div", { class: "chip xfer", tabindex: "0", role: "button", title: `Transfer: ${e.it.name} · ${accNameOf(e.it.account)} → ${accNameOf(e.it.to)} · ${money(e.it.amount)}`, onclick: (ev) => { ev.stopPropagation(); openSheet(e.id); }, onkeydown: (ev) => { if (ev.key === "Enter") { ev.stopPropagation(); openSheet(e.id); } } },
+        el("span", { class: "n" }, "⇄ " + e.it.name), el("span", { class: "a xfer" }, shown));
+    }
     const c = catOf(e.it);
     return el("div", { class: "chip", tabindex: "0", role: "button", style: `--c:${safeColor(c.color)}`, title: `${e.it.name} · ${money(e.amt, true)} · ${c.name}`, onclick: (ev) => { ev.stopPropagation(); openSheet(e.id); }, onkeydown: (ev) => { if (ev.key === "Enter") { ev.stopPropagation(); openSheet(e.id); } } },
       el("span", { class: "n" }, e.it.name), el("span", { class: "a " + (e.amt > 0 ? "in" : "out") }, money(e.amt, true)));
@@ -314,16 +339,18 @@ tfoot td { font-weight: 600; border-bottom: none; }
 
     $("sIn").textContent = money(S.month.in); $("sOut").textContent = money(S.month.out);
     const net = S.month.left; $("sNet").textContent = money(net, true); $("sNet").className = "v " + (net >= 0 ? "in" : "out");
+    $("sInNote").textContent = S.month.transferIn ? `incl. ${money(S.month.transferIn)} transfer in` : "";
+    $("sOutNote").textContent = S.month.transferOut ? `incl. ${money(S.month.transferOut)} transfer out` : "";
     if (S.lowest) { $("sLow").textContent = money(Math.round(S.lowest.balance)); $("sLow").className = "v " + (S.lowest.balance < 0 ? "out" : ""); $("sLowDate").textContent = "on " + parse(S.lowest.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); $("sKeep").textContent = money(Math.round(S.keep)); }
-    else { $("sLow").textContent = "—"; $("sLowDate").textContent = "Add a cash account below"; $("sKeep").textContent = "—"; }
+    else { $("sLow").textContent = "—"; $("sLowDate").textContent = "Add a checking account below"; $("sKeep").textContent = "—"; }
 
     const tb = $("catTable").tBodies[0]; tb.replaceChildren();
     const sorted = S.month.where; const max = sorted.length ? sorted[0].total : 1; const cs = cats();
     if (!sorted.length) tb.append(el("tr", {}, el("td", { colspan: "3", class: "muted" }, "No bills this month.")));
-    for (const { category, total: v } of sorted) { const c = cs[category] || { name: "Uncategorized", color: "#8a96a3" };
+    for (const { category, total: v, label, transfer } of sorted) { const c = transfer ? { name: label || "Transfer", color: "#8a96a3" } : cs[category] || { name: "Uncategorized", color: "#8a96a3" };
       tb.append(el("tr", {}, el("td", {}, el("span", { class: "swatch", style: `--c:${safeColor(c.color)}` }), c.name), el("td", { class: "r num" }, money(v)), el("td", {}, el("div", { class: "bar", style: `--c:${safeColor(c.color)};width:${(v / max * 100).toFixed(1)}%` })))); }
 
-    renderGoals(); renderAccounts(); renderCats(); renderItems(); renderTimeline();
+    renderGroups(); renderWarnings(); renderGoals(); renderAccounts(); renderCats(); renderItems(); renderTimeline();
   }
 
   function renderGoals() {
@@ -334,7 +361,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
     $("gDerived").textContent = monthly ? `That's about ${money(Math.round(P.weekly.target))} a week or ${money(Math.round(P.daily.target))} a day.` : "Set a monthly goal and the week and day targets follow.";
     for (const [t, mtr, x] of [["gDay", "mDay", P.daily], ["gWeek", "mWeek", P.weekly], ["gMonth", "mMonth", P.monthly]]) { $(t).textContent = x.target ? `${money(Math.round(x.got))} of ${money(Math.round(x.target))}` : money(Math.round(x.got)); $(mtr).style.width = x.target ? Math.min(100, x.got / x.target * 100).toFixed(1) + "%" : "0"; }
     const total = S.cash, target = Number(g.saveTarget || 0);
-    $("gSaveText").textContent = target ? `${money(Math.round(total))} of ${money(target)}${g.saveLabel ? " for " + g.saveLabel : ""}` : `You have ${money(Math.round(total))} in cash accounts. Set a goal to track it.`;
+    $("gSaveText").textContent = target ? `${money(Math.round(total))} of ${money(target)}${g.saveLabel ? " for " + g.saveLabel : ""}` : `You have ${money(Math.round(total))} in checking and savings. Set a goal to track it.`;
     $("gSavePct").textContent = target ? Math.min(100, Math.round(total / target * 100)) + "%" : "";
     $("mSave").style.width = target ? Math.min(100, total / target * 100).toFixed(1) + "%" : "0";
   }
@@ -342,20 +369,27 @@ tfoot td { font-weight: 600; border-bottom: none; }
   function renderAccounts() {
     const tb = $("accTable").tBodies[0]; tb.replaceChildren();
     const entries = accounts();
-    if (!entries.length) tb.append(el("tr", {}, el("td", { colspan: "5", class: "muted" }, "No accounts yet. Add your checking account so the balances can be projected.")));
+    if (!entries.length) tb.append(el("tr", {}, el("td", { colspan: "7", class: "muted" }, "No accounts yet. Add your checking account so the balances can be projected.")));
     for (const a of entries) {
       const id = a.id;
       const name = el("input", { type: "text", value: a.name || "", "aria-label": "Account name", style: "width:100%", id: "accn-" + id });
       name.addEventListener("change", () => save("accounts", { ...a, name: name.value.trim() || "Account" }));
-      const kind = el("select", { "aria-label": "Kind", id: "acck-" + id }, el("option", { value: "cash" }, "Cash"), el("option", { value: "snap" }, "SNAP"));
-      kind.value = a.kind === "snap" ? "snap" : "cash"; kind.addEventListener("change", () => save("accounts", { ...a, kind: kind.value }));
-      const bal = el("input", { type: "number", step: "0.01", value: a.balance ?? 0, "aria-label": "Balance", style: "width:7.5em;text-align:right", class: "num", id: "accb-" + id });
+      const kind = el("select", { "aria-label": "Kind", id: "acck-" + id }, ...Object.entries(KIND_LABEL).map(([k, l]) => el("option", { value: k }, l)));
+      kind.value = kindOf(a); kind.addEventListener("change", () => save("accounts", { ...a, kind: kind.value }));
+      const grp = el("input", { type: "text", value: groupOf(a), list: "groupList", "aria-label": "Group", style: "width:8em", id: "accg-" + id });
+      grp.addEventListener("change", () => save("accounts", { ...a, group: grp.value.trim() || "Personal" }));
+      const only = el("input", { type: "checkbox", "aria-label": "Only money in", id: "acco-" + id }); only.checked = !!a.inOnly;
+      only.addEventListener("change", () => save("accounts", { ...a, inOnly: only.checked }));
+      const bal = el("input", { type: "number", step: "0.01", value: a.balance ?? 0, "aria-label": kindOf(a) === "credit" ? "Amount owed" : "Balance", title: kindOf(a) === "credit" ? "Amount you owe" : "", style: "width:7.5em;text-align:right", class: "num", id: "accb-" + id });
       bal.addEventListener("change", () => save("accounts", { ...a, balance: Number(bal.value || 0), asOf: S.today }));
       const del = el("button", { class: "danger", "aria-label": "Remove account" }, "Remove");
       del.addEventListener("click", () => { if (del.dataset.armed) remove("accounts", id); else { del.dataset.armed = "1"; del.textContent = "Sure?"; setTimeout(() => { del.textContent = "Remove"; delete del.dataset.armed; }, 3000); } });
-      tb.append(el("tr", {}, el("td", {}, name), el("td", {}, kind), el("td", { class: "r" }, bal), el("td", { class: "small muted" }, a.asOf ? parse(a.asOf).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—"), el("td", { class: "r" }, del)));
+      tb.append(el("tr", {}, el("td", {}, name), el("td", {}, kind), el("td", {}, grp), el("td", {}, only), el("td", { class: "r" }, bal), el("td", { class: "small muted" }, a.asOf ? parse(a.asOf).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—"), el("td", { class: "r" }, del)));
     }
-    $("accTable").tFoot.replaceChildren(el("tr", {}, el("td", {}, "Total cash"), el("td", {}), el("td", { class: "r num" }, money(S.cash)), el("td", { colspan: "2", class: "small muted" }, S.snap ? `plus ${money(S.snap)} SNAP` : "")));
+    $("groupList").replaceChildren(...S.groups.map((g) => el("option", { value: g })));
+    const foot = [el("tr", {}, el("td", { colspan: "4" }, (group ? group + ": " : "") + "checking + savings"), el("td", { class: "r num" }, money(S.cash)), el("td", { colspan: "2", class: "small muted" }, S.snap ? `plus ${money(S.snap)} SNAP` : ""))];
+    if (S.debt) foot.push(el("tr", {}, el("td", { colspan: "4" }, "Owed on cards"), el("td", { class: "r num out" }, money(-S.debt)), el("td", { colspan: "2", class: "small muted" }, `net ${money(S.net)}`)));
+    $("accTable").tFoot.replaceChildren(...foot);
   }
 
   function renderCats() {
@@ -377,13 +411,24 @@ tfoot td { font-weight: 600; border-bottom: none; }
 
   function renderItems() {
     const tb = $("itemTable").tBodies[0]; tb.replaceChildren(); const cs = cats(), R = S.repeating;
-    for (const r of R.rows) { const c = cs[r.category] || { name: "Uncategorized", color: "#8a96a3" };
-      tb.append(el("tr", { style: "cursor:pointer", onclick: () => openSheet(r.id) }, el("td", {}, r.name), el("td", {}, el("span", { class: "swatch", style: `--c:${safeColor(c.color)}` }), c.name), el("td", {}, REPEAT_LABEL[r.repeat] || r.repeat),
-        el("td", { class: "small" }, r.next ? parse(r.next).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "ended"), el("td", { class: "r num " + (r.amount > 0 ? "in" : "") }, money(r.amount, true)), el("td", { class: "r num muted" }, money(Math.round(r.perMonth))))); }
+    for (const r of R.rows) { const xf = r.kind === "transfer", c = xf ? { name: "Transfer", color: "#8a96a3" } : cs[r.category] || { name: "Uncategorized", color: "#8a96a3" };
+      tb.append(el("tr", { style: "cursor:pointer", onclick: () => openSheet(r.id) }, el("td", {}, (xf ? "⇄ " : "") + r.name), el("td", {}, el("span", { class: "swatch", style: `--c:${safeColor(c.color)}` }), c.name), el("td", {}, REPEAT_LABEL[r.repeat] || r.repeat),
+        el("td", { class: "small" }, r.next ? parse(r.next).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "ended"), el("td", { class: "r num " + (r.neutral ? "muted" : r.amount > 0 ? "in" : "") }, r.neutral ? money(r.amount) : money(r.amount, true)), el("td", { class: "r num muted" }, r.neutral ? "—" : money(Math.round(r.perMonth))))); }
     if (!R.rows.length) tb.append(el("tr", {}, el("td", { colspan: "6", class: "muted" }, "Nothing repeating yet.")));
     $("itemTable").tFoot.replaceChildren(el("tr", {}, el("td", { colspan: "5" }, `Average month: ${money(Math.round(R.in))} in, ${money(Math.round(R.out))} out`), el("td", { class: "r num" }, money(Math.round(R.left), true))));
   }
 
+
+  function renderGroups() {
+    const sel = $("groupSel"), gs = S.groups;
+    sel.replaceChildren(el("option", { value: "" }, "All"), ...gs.map((g) => el("option", { value: g }, g))); sel.value = group;
+    sel.parentElement.hidden = gs.length < 2 && !group;
+  }
+  function renderWarnings() {
+    const box = $("warnBox"), W = S.warnings || []; box.hidden = !W.length; if (!W.length) return;
+    box.replaceChildren(el("h2", {}, "Money is leaving an \u201conly in\u201d account"), el("ul", {}, ...W.map((w) =>
+      el("li", {}, `${w.accountName} is marked "only money in", but ${w.kind === "transfer" ? "the transfer" : "the bill"} `, el("b", {}, w.name), ` takes money out (next: ${parse(w.next).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}).`))));
+  }
 
   // ---------- timeline chart ----------
   // T = {start, end, accounts, startTotal, events} from /api/timeline. Series are step functions over day numbers.
@@ -394,7 +439,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
   function lowerIdx(arr, x) { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] <= x) lo = m + 1; else hi = m; } return lo; } // first index with arr[i] > x
   function tlSeries() {
     const d0 = dayNum(T.start), ev = T.events.map((e) => ({ ...e, n: dayNum(e.date) - d0 }));
-    const ser = [{ id: "__total", name: "Total cash", color: "var(--s0)", D: [0], V: [T.startTotal] }];
+    const ser = [{ id: "__total", name: "Total (net worth)", color: "var(--s0)", D: [0], V: [T.startTotal] }];
     T.accounts.forEach((a, i) => ser.push({ id: a.id, name: a.name, color: `var(--s${(i % 7) + 1})`, D: [0], V: [a.start] }));
     const by = Object.fromEntries(ser.map((s) => [s.id, s]));
     for (const e of ev) { const t = by.__total, a = by[e.account]; t.D.push(e.n); t.V.push(e.total); a.D.push(e.n); a.V.push(e.balance); }
@@ -417,7 +462,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
   function niceStep(r, n) { const raw = r / n, p = 10 ** Math.floor(Math.log10(raw)), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
   function renderTimeline() {
     const svg = $("tlSvg"), legend = $("tlLegend");
-    if (!T || !T.accounts.length) { svg.replaceChildren(); svg.setAttribute("height", 0); legend.replaceChildren(el("span", { class: "muted small" }, "Add a cash account to see the timeline.")); return; }
+    if (!T || !T.accounts.length) { svg.replaceChildren(); svg.setAttribute("height", 0); legend.replaceChildren(el("span", { class: "muted small" }, "Add an account to see the timeline.")); return; }
     if (!tlCache || tlCache.gen !== tlGen) tlCache = { gen: tlGen, ...tlSeries() };
     const { ser, ev, ND, days } = tlCache; if (tlHover && tlHover.gen !== tlGen) tlHover = null;
     legend.replaceChildren(...ser.map((s) => el("button", { type: "button", "aria-pressed": String(tlOn.get(s.id)), onclick: () => { tlOn.set(s.id, !tlOn.get(s.id)); renderTimeline(); } }, el("span", { class: "swatch", style: `--c:${s.color}` }), s.name)));
@@ -455,8 +500,8 @@ tfoot td { font-weight: 600; border-bottom: none; }
     for (const s of c.vis) { const v = s.V[lowerIdx(s.D, n) - 1]; c.cur.append(c.mk("circle", { class: "dot", cx: x, cy: c.y(v), r: 4, fill: s.color })); }
     const accName = Object.fromEntries(T.accounts.map((a) => [a.id, a.name]));
     tip.replaceChildren(el("div", { class: "when" }, fmtDay(n + dayNum(T.start), { weekday: "short", month: "short", day: "numeric", year: "numeric" })),
-      ...todays.map((e) => el("div", { class: "ev" }, el("div", { class: "top" }, el("span", {}, e.name), el("span", { class: "num " + (e.amount > 0 ? "in" : "out") }, money(e.amount, true))),
-        el("div", { class: "muted" }, `${accName[e.account] || e.account} → ${money(e.balance)}` + (tlOn.get("__total") ? ` · total ${money(e.total)}` : "")))));
+      ...todays.map((e) => el("div", { class: "ev" }, el("div", { class: "top" }, el("span", {}, (e.transfer ? "⇄ " : "") + e.name), el("span", { class: "num " + (e.transfer ? "muted" : e.amount > 0 ? "in" : "out") }, money(e.amount, true))),
+        el("div", { class: "muted" }, `${e.transfer ? "⇄ " : ""}${accName[e.account] || e.account} → ${money(e.balance)}` + (tlOn.get("__total") ? ` · total ${money(e.total)}` : "")))));
     tip.hidden = false;
     const tw = tip.offsetWidth, th = tip.offsetHeight; let left = x + 14; if (left + tw > c.full - 4) left = x - tw - 14; tip.style.left = Math.max(4, left) + "px"; tip.style.top = Math.min(Math.max(0, tlHover.py - th / 2), c.H - th) + "px";
   }
@@ -476,31 +521,44 @@ tfoot td { font-weight: 600; border-bottom: none; }
 
   // ---------- sheet (add / edit) ----------
   let editing = null, kind = "bill";
-  function setKind(k) { kind = k; $("kDeposit").setAttribute("aria-pressed", String(k === "deposit")); $("kBill").setAttribute("aria-pressed", String(k === "bill")); $("goalWrap").hidden = k !== "deposit"; }
-  function fillSelects(cat, acc) {
+  function setKind(k) {
+    kind = k; for (const [b, n] of [["kDeposit", "deposit"], ["kBill", "bill"], ["kTransfer", "transfer"]]) $(b).setAttribute("aria-pressed", String(k === n));
+    $("goalWrap").hidden = k !== "deposit"; $("catWrap").hidden = k === "transfer"; $("toWrap").hidden = k !== "transfer"; $("lAcc").textContent = k === "transfer" ? "From" : "Account";
+    if (S) fillAccounts($("fAcc").value, $("fTo").value);
+  }
+  const accLabel = (a) => a.name + (S.groups.length > 1 ? " · " + groupOf(a) : "") + (kindOf(a) === "snap" ? " (SNAP)" : kindOf(a) === "credit" ? " (card)" : "");
+  function fillAccounts(acc, to) { // a transfer cannot use SNAP; From and To are both required
+    const list = accounts().filter((a) => kind !== "transfer" || kindOf(a) !== "snap");
+    const as = $("fAcc"); as.replaceChildren(...list.map((a) => el("option", { value: a.id }, accLabel(a)))); if (!as.options.length) as.append(el("option", { value: "" }, "No accounts yet"));
+    as.value = list.find((a) => a.id === acc) ? acc : accOf("");
+    const ts = $("fTo"); ts.replaceChildren(...list.map((a) => el("option", { value: a.id }, accLabel(a)))); if (!ts.options.length) ts.append(el("option", { value: "" }, "No accounts yet"));
+    ts.value = list.find((a) => a.id === to && a.id !== as.value) ? to : (list.find((a) => a.id !== as.value) || {}).id || "";
+  }
+  function fillSelects(cat, acc, to) {
     const cs = $("fCat"); cs.replaceChildren(el("option", { value: "" }, "Uncategorized"), ...[...S.data.categories].sort((a, b) => String(a.name).localeCompare(b.name)).map((c) => el("option", { value: c.id }, c.name))); cs.value = cat || "";
-    const as = $("fAcc"); as.replaceChildren(...accounts().map((a) => el("option", { value: a.id }, a.name + (a.kind === "snap" ? " (SNAP)" : "")))); if (!as.options.length) as.append(el("option", { value: "" }, "No accounts yet")); as.value = acc || accOf("");
+    fillAccounts(acc, to);
   }
   function openSheet(id, dateKey, presetKind) {
     if (!S) return;
     editing = id; const it = id ? items()[id] : null;
     $("sheetTitle").textContent = it ? "Change entry" : "Add entry";
-    setKind(it ? (it.kind === "deposit" ? "deposit" : "bill") : (presetKind || "bill"));
+    setKind(it ? it.kind : (presetKind || "bill"));
     $("fName").value = it?.name || ""; $("fAmount").value = it?.amount ?? ""; $("fDate").value = it?.start || dateKey || S.today;
     $("fRepeat").value = it?.repeat || (id ? "once" : "monthly"); $("fEnd").value = it?.end || ""; $("fNote").value = it?.note || ""; $("fGoal").checked = !!it?.goal;
-    fillSelects(it?.category, it?.account);
+    fillSelects(it?.category, it?.account, it?.to);
     $("delBtn").hidden = !it; $("confirmText").hidden = true; delete $("delBtn").dataset.armed; $("delBtn").textContent = "Delete";
     $("sheetBg").hidden = false; setTimeout(() => $("fName").focus(), 0);
   }
   function closeSheet() { $("sheetBg").hidden = true; editing = null; }
-  $("kDeposit").onclick = () => setKind("deposit"); $("kBill").onclick = () => setKind("bill");
+  $("kDeposit").onclick = () => setKind("deposit"); $("kBill").onclick = () => setKind("bill"); $("kTransfer").onclick = () => setKind("transfer");
   $("cancelBtn").onclick = closeSheet;
   $("sheetBg").addEventListener("click", (e) => { if (e.target === $("sheetBg")) closeSheet(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("sheetBg").hidden) closeSheet(); });
   $("delBtn").onclick = () => { const b = $("delBtn"); if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "Yes, delete"; $("confirmText").hidden = false; return; } if (editing) remove("items", editing); closeSheet(); };
   $("sheet").addEventListener("submit", (e) => { e.preventDefault();
     const amount = Math.abs(Number($("fAmount").value)); if (!$("fName").value.trim() || !(amount > 0) || !$("fDate").value) return;
-    const doc = { kind, name: $("fName").value.trim(), amount, start: $("fDate").value, repeat: $("fRepeat").value, category: $("fCat").value, account: $("fAcc").value, note: $("fNote").value.trim(), goal: kind === "deposit" && $("fGoal").checked };
+    const doc = { kind, name: $("fName").value.trim(), amount, start: $("fDate").value, repeat: $("fRepeat").value, category: kind === "transfer" ? "" : $("fCat").value, account: $("fAcc").value, note: $("fNote").value.trim(), goal: kind === "deposit" && $("fGoal").checked };
+    if (kind === "transfer") { doc.to = $("fTo").value; if (!doc.account || !doc.to || doc.account === doc.to) { setStatus("A transfer needs two different accounts: From and To.", true); return; } }
     if ($("fEnd").value) doc.end = $("fEnd").value;
     if (editing) doc.id = editing;
     save("items", doc); closeSheet(); });
@@ -514,13 +572,16 @@ tfoot td { font-weight: 600; border-bottom: none; }
     return j;
   }
   async function load(msg) {
-    S = await api("GET", "/api/state" + (view ? "?month=" + view : ""));
+    const qs = (o) => { const u = new URLSearchParams(o); if (group) u.set("group", group); const t = u.toString(); return t ? "?" + t : ""; };
+    S = await api("GET", "/api/state" + qs(view ? { month: view } : {}));
+    if (group && !S.groups.includes(group)) { group = ""; saveGroup(); S = await api("GET", "/api/state" + qs(view ? { month: view } : {})); } // that group is gone
     TODAY = parse(S.today); view = S.year + "-" + pad(S.monthNum);
-    const key = S.today + JSON.stringify([S.data.items, S.data.accounts]); // the timeline only changes with the data or the date
-    if (key !== tlData) { T = await api("GET", "/api/timeline"); tlData = key; tlGen++; tlHover = null; }
+    const key = S.today + group + JSON.stringify([S.data.items, S.data.accounts]); // the timeline only changes with the data, the group or the date
+    if (key !== tlData) { T = await api("GET", "/api/timeline" + qs({})); tlData = key; tlGen++; tlHover = null; }
     render();
     if (msg) setStatus(msg);
   }
+  function saveGroup() { try { localStorage.setItem("moneybeam-group", group); } catch (e) { /* not remembered */ } }
   async function save(coll, data) { try { await api("POST", "/api/" + coll, data); await load("Saved."); } catch (e) { setStatus("Couldn't save: " + e.message, true); } }
   async function remove(coll, id) { try { await api("DELETE", "/api/" + coll + "/" + encodeURIComponent(id)); await load("Removed."); } catch (e) { setStatus("Couldn't remove: " + e.message, true); } }
   const goals = (patch) => save("goals", { ...S.data.goals, ...patch });
@@ -531,7 +592,9 @@ tfoot td { font-weight: 600; border-bottom: none; }
   $("todayBtn").onclick = () => { view = null; load().catch((e) => setStatus("Couldn't load your data: " + e.message, true)); };
   $("addDeposit").onclick = () => openSheet(null, null, "deposit");
   $("addBill").onclick = () => openSheet(null, null, "bill");
-  $("addAccount").onclick = () => S && save("accounts", { name: "New account", kind: "cash", balance: 0, asOf: S.today, order: S.data.accounts.length });
+  $("addTransfer").onclick = () => openSheet(null, null, "transfer");
+  $("groupSel").onchange = () => { group = $("groupSel").value; saveGroup(); load(group ? "Showing " + group + "." : "Showing everything.").catch((e) => setStatus("Couldn't load your data: " + e.message, true)); };
+  $("addAccount").onclick = () => S && save("accounts", { name: "New account", kind: "checking", group: group || "Personal", balance: 0, asOf: S.today, order: S.data.accounts.length });
   $("addCat").onclick = () => S && save("categories", { name: "New category", color: "#6b7fd7" });
   $("gMonthly").addEventListener("change", () => goals({ monthly: Number($("gMonthly").value || 0) }));
   $("gSave").addEventListener("change", () => goals({ saveTarget: Number($("gSave").value || 0) }));
