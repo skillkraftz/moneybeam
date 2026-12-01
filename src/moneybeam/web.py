@@ -1,6 +1,7 @@
 """The web page and its JSON API, on 127.0.0.1 only (`moneybeam ui --tailscale` shares it with the phone)."""
 import json
 import os
+from urllib.parse import parse_qs
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -52,7 +53,8 @@ def make_handler(store):
             if path == "/version":
                 return self.send(200, __version__.encode(), "text/plain")
             if path == "/api/state":
-                q = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
+                q = {k: v[-1] for k, v in parse_qs(query).items()}
+                group = q.get("group") or None  # None = all accounts
 
                 def state():
                     t = today()
@@ -60,15 +62,17 @@ def make_handler(store):
                     if not 1 <= m <= 12 or not 1900 < y < 3000:
                         raise ValueError("month out of range")
                     data = store.money()
-                    out = compute(data, t, y, m)
+                    out = compute(data, t, y, m, group)
                     out.update({"data": data, "repeats": {k: v[0] for k, v in REPEATS.items()},
                                 "year": y, "monthNum": m, "version": __version__})
                     return out
                 return self.guarded(state)
             if path == "/api/timeline":
+                group = parse_qs(query).get("group", [""])[-1] or None
+
                 def tl():
                     data = store.money()
-                    return timeline(data["accounts"], data["items"], today())
+                    return timeline(data["accounts"], data["items"], today(), group=group)
                 return self.guarded(tl)
             self.send(404, {"error": "not found"})
 

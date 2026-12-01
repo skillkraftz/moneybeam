@@ -58,16 +58,33 @@ def occurrences(item, lo, hi):
     return out
 
 
+INCLUDED = ("checking", "savings", "credit")  # SNAP is left out of every number
+DEFAULT_GROUP = "Personal"
+
+
 def signed(item):
+    """Deposit +, bill -; a transfer has no sign of its own (it moves two accounts), so 0."""
+    if item["kind"] == "transfer":
+        return 0.0
     return item["amount"] if item["kind"] == "deposit" else -item["amount"]
 
 
-def account_kinds(accounts):
-    return {a["id"]: a.get("kind", "cash") for a in accounts}
+def kind_of(a):
+    k = a.get("kind", "checking")
+    return "checking" if k == "cash" else k  # old files said "cash"
 
 
-def is_cash(item, kinds):
-    return kinds.get(item.get("account"), "cash") == "cash"
+def group_of(a):
+    return a.get("group") or DEFAULT_GROUP
+
+
+def groups(accounts):
+    return sorted({group_of(a) for a in accounts}, key=lambda g: (g.lower(), g))
+
+
+def value(a):
+    """What an account is worth: a credit account's balance is the amount owed, so its value is minus that."""
+    return -float(a["balance"]) if kind_of(a) == "credit" else float(a["balance"])
 
 
 def events(items, lo, hi):
@@ -79,87 +96,141 @@ def events(items, lo, hi):
     return ev
 
 
-def projection(accounts, items, today, days=366):
-    """Cash balance at the end of each day, today .. today+days (at least).
-    Each cash account starts from its balance on its 'asOf' day; items after that day move it. Items with
-    no (or an unknown) account move the first cash account. SNAP is left out.
-    "keep" is the smallest cushion so cash never goes below $0: today's end-of-day cash minus the lowest
-    end-of-day cash from today on (0 if cash never falls below today's).
-    Returns {"today": cash at the end of today, "days": {iso: balance}, "lowest": {date, balance}, "keep"},
-    or lowest/keep None when there is no cash account."""
-    cash = [a for a in accounts if a.get("kind", "cash") == "cash"]
-    if not cash:
-        return {"today": 0.0, "days": {}, "lowest": None, "keep": None}
-    kinds = {a["id"]: a.get("kind", "cash") for a in accounts}
-    asof = {a["id"]: parse(a["asOf"]) for a in cash}
+class Scope:
+    """The accounts and items in one view (group is None for everything).
+    The view keeps the accounts in the group, the items on them, and transfers with either side in the group.
+    An item with no (or an unknown) account sits on the first checking account (else the first non-SNAP one)."""
+
+    def __init__(self, accounts, items, group=None):
+        self.accounts = accounts
+        self.kinds = {a["id"]: kind_of(a) for a in accounts}
+        self.fallback = next((a["id"] for a in accounts if self.kinds[a["id"]] == "checking"), None) or \
+            next((a["id"] for a in accounts if self.kinds[a["id"]] in INCLUDED), None)
+        self.group = group
+        self.ids = {a["id"] for a in accounts if group is None or group_of(a) == group}
+        self.track = [a for a in accounts if a["id"] in self.ids and self.kinds[a["id"]] in INCLUDED]
+        self.inc = {a["id"] for a in self.track}
+        self.items = [it for it in items if group is None or self.src(it) in self.ids or self.dst(it) in self.ids]
+
+    def src(self, it):
+        a = it.get("account")
+        return a if a in self.kinds else self.fallback
+
+    def dst(self, it):
+        t = it.get("to") if it["kind"] == "transfer" else None
+        return t if t in self.kinds else None
+
+    def legs(self, it):
+        """[(account, change in its value)] for one occurrence. A bill on a card is a charge (value falls);
+        a transfer into a card pays it down (value rises)."""
+        if it["kind"] == "transfer":
+            a, t = self.src(it), self.dst(it)
+            return [(a, -it["amount"]), (t, it["amount"])] if a and t else []
+        return [(self.src(it), signed(it))]
+
+    def view_signed(self, it):
+        """Signed amount from the view's point of view: a transfer with both sides in the view is 0."""
+        if it["kind"] != "transfer":
+            return signed(it)
+        f, t = self.src(it) in self.inc, self.dst(it) in self.inc
+        return it["amount"] if t and not f else -it["amount"] if f and not t else 0.0
+
+    def moves(self, d, lst, asof):
+        """The (item, legs) of one day's events that touch a tracked account on or after its 'asOf' day."""
+        for it, _ in lst:
+            lg = [(acc, a) for acc, a in self.legs(it) if acc in asof and asof[acc] < d]
+            if lg:
+                yield it, lg
+
+
+def projection(accounts, items, today, days=366, group=None):
+    """Balance at the end of each day, today .. today+days (at least).
+    Checking, savings and credit accounts all move (transfers move both sides); each starts from its balance
+    on its 'asOf' day. SNAP is left out.
+    The day-by-day numbers, "lowest" and "keep" are CHECKING accounts only: that is the money bills come out
+    of, and savings is a down payment. "keep" is the smallest cushion so checking never goes below $0:
+    today's end-of-day checking minus the lowest end-of-day checking from today on (0 if it never falls below
+    today's). "net" is the same day-by-day for checking + savings - card debt.
+    Returns {"today", "days": {iso: checking balance}, "net": {iso: net}, "lowest": {date, balance}, "keep"};
+    lowest/keep are None when the view has no checking account."""
+    sc = Scope(accounts, items, group)
+    asof = {a["id"]: parse(a["asOf"]) for a in sc.track}
+    if not asof:
+        return {"today": 0.0, "days": {}, "net": {}, "lowest": None, "keep": None}
     first = min(asof.values())
     hi = today + timedelta(days=days)
-    delta = defaultdict(float)
-    for d, lst in events(items, first + timedelta(days=1), hi).items():
-        for it, amt in lst:
-            acc = it.get("account")
-            if acc not in kinds:
-                acc = cash[0]["id"]
-            if kinds[acc] == "snap" or asof[acc] >= d:
-                continue
-            delta[d] += amt
-    running = sum(a["balance"] for a in cash)
+    d_chk, d_all = defaultdict(float), defaultdict(float)
+    for d, lst in events(sc.items, first + timedelta(days=1), hi).items():
+        for _, lg in sc.moves(d, lst, asof):
+            for acc, amt in lg:
+                d_all[d] += amt
+                if sc.kinds[acc] == "checking":
+                    d_chk[d] += amt
+    chk = sum(value(a) for a in sc.track if sc.kinds[a["id"]] == "checking")
+    net = sum(value(a) for a in sc.track)
+    has_chk = any(sc.kinds[i] == "checking" for i in asof)
     d = min(first, today)
     today_bal = None
-    out = {}
+    out, out_net = {}, {}
     while d <= hi:
-        running += delta.get(d, 0.0)
+        chk += d_chk.get(d, 0.0)
+        net += d_all.get(d, 0.0)
         if d == today:
-            today_bal = running
+            today_bal = chk
         if d >= today:
-            out[d.isoformat()] = round(running, 2)
+            out[d.isoformat()] = round(chk, 2)
+            out_net[d.isoformat()] = round(net, 2)
         d += timedelta(days=1)
+    if not has_chk:
+        return {"today": 0.0, "days": {}, "net": out_net, "lowest": None, "keep": None}
     low_day = min(out, key=lambda k: (out[k], k))
     lowest = {"date": low_day, "balance": out[low_day]}
     keep = max(0.0, round(today_bal - lowest["balance"], 2))
-    return {"today": round(today_bal, 2), "days": out, "lowest": lowest, "keep": keep}
+    return {"today": round(today_bal, 2), "days": out, "net": out_net, "lowest": lowest, "keep": keep}
 
 
-def timeline(accounts, items, today, years=5):
-    """Every deposit and bill that moves cash, one event per occurrence, today .. today+years, in date order.
-    Same rules as `projection`: a cash account counts from its 'asOf' day, items with no (or an unknown)
-    account move the first cash account, SNAP is left out. Each account starts at its balance rolled forward to
-    the start of today; the events on today itself are in the list.
-    Returns {"start", "end", "accounts": [{id, name, start}], "startTotal", "events": [{date, item, name,
-    amount (signed), account, balance (of that account after it), total (all cash after it)}]}.
-    Callers that later add transfers or real transactions only need to feed the same event shape."""
-    cash = [a for a in accounts if a.get("kind", "cash") == "cash"]
+def timeline(accounts, items, today, years=5, group=None):
+    """Every deposit, bill and transfer that moves a tracked account, one event per account it moves, today ..
+    today+years, in date order. Same rules as `projection`: an account counts from its 'asOf' day, checking,
+    savings and credit are in (a card is below $0), SNAP is out. Each account starts at its value rolled
+    forward to the start of today; the events on today itself are in the list.
+    Returns {"start", "end", "accounts": [{id, name, kind, group, start}], "startTotal", "events": [{date,
+    item, name, amount (signed, on that account), account, balance (of that account after it), total (net
+    worth of the view after the whole item)}]}. A transfer gives one event per side in the view, with
+    "transfer": {"from", "to"}. Callers that later add real transactions only need to feed the same event shape."""
+    sc = Scope(accounts, items, group)
     end = add_months(today, years * 12)
-    if not cash:
+    if not sc.track:
         return {"start": today.isoformat(), "end": end.isoformat(), "accounts": [], "startTotal": 0.0, "events": []}
-    kinds = {a["id"]: a.get("kind", "cash") for a in accounts}
-    asof = {a["id"]: parse(a["asOf"]) for a in cash}
-    bal = {a["id"]: float(a["balance"]) for a in cash}
+    asof = {a["id"]: parse(a["asOf"]) for a in sc.track}
+    bal = {a["id"]: value(a) for a in sc.track}
     rows = []
-    for d, lst in events(items, min(asof.values()) + timedelta(days=1), end).items():
-        for it, amt in lst:
-            acc = it.get("account")
-            if acc not in kinds:
-                acc = cash[0]["id"]
-            if kinds[acc] == "snap" or asof[acc] >= d:
-                continue
-            rows.append((d, -amt, it["id"], it, amt, acc))
+    for d, lst in events(sc.items, min(asof.values()) + timedelta(days=1), end).items():
+        for it, lg in sc.moves(d, lst, asof):
+            rows.append((d, -signed(it), it["id"], it, lg))
     rows.sort(key=lambda r: r[:3])
-    for d, _, _, _, amt, acc in rows:
+    for d, _, _, _, lg in rows:
         if d < today:
-            bal[acc] += amt
-    start = {a["id"]: round(bal[a["id"]], 2) for a in cash}
+            for acc, amt in lg:
+                bal[acc] += amt
+    start = {i: round(v, 2) for i, v in bal.items()}
     total = sum(bal.values())
     out = []
-    for d, _, _, it, amt, acc in rows:
+    for d, _, _, it, lg in rows:
         if d < today:
             continue
-        bal[acc] += amt
-        total += amt
-        out.append({"date": d.isoformat(), "item": it["id"], "name": it["name"], "amount": amt, "account": acc,
-                    "balance": round(bal[acc], 2), "total": round(total, 2)})
+        for acc, amt in lg:
+            bal[acc] += amt
+            total += amt
+        for acc, amt in lg:
+            e = {"date": d.isoformat(), "item": it["id"], "name": it["name"], "amount": amt, "account": acc,
+                 "balance": round(bal[acc], 2), "total": round(total, 2)}
+            if it["kind"] == "transfer":
+                e["transfer"] = {"from": sc.src(it), "to": sc.dst(it)}
+            out.append(e)
     return {"start": today.isoformat(), "end": end.isoformat(),
-            "accounts": [{"id": a["id"], "name": a["name"], "start": start[a["id"]]} for a in cash],
+            "accounts": [{"id": a["id"], "name": a["name"], "kind": sc.kinds[a["id"]], "group": group_of(a),
+                          "start": start[a["id"]]} for a in sc.track],
             "startTotal": round(sum(start.values()), 2), "events": out}
 
 
@@ -167,23 +238,41 @@ def month_range(year, month):
     return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
 
 
-def month_summary(items, accounts, year, month):
-    """Cash money in / out / left for the month, and the month's bills by category (all accounts)."""
-    kinds = account_kinds(accounts)
+def month_summary(items, accounts, year, month, group=None):
+    """Money in / out / left for the month in the view, and the month's bills by category.
+    A transfer between two accounts in the view is neither income nor spending. In a group view, a transfer
+    from or to an account outside the group counts as money out or in, shown as a transfer (its own line in
+    "where", and "transferIn" / "transferOut"). A bill on a card counts when it is charged. SNAP is not in
+    in/out."""
+    sc = Scope(accounts, items, group)
     lo, hi = month_range(year, month)
-    inn = out = 0.0
+    inn = out = t_in = t_out = 0.0
     cats = defaultdict(float)
-    for d, lst in events(items, lo, hi).items():
+    for d, lst in events(sc.items, lo, hi).items():
         for it, amt in lst:
+            if it["kind"] == "transfer":
+                v = sc.view_signed(it)
+                if v > 0:
+                    inn += v
+                    t_in += v
+                elif v < 0:
+                    out -= v
+                    t_out -= v
+                continue
             if it["kind"] == "bill":
                 cats[it.get("category", "")] += it["amount"]
-            if is_cash(it, kinds):
+            acc = sc.src(it)
+            if acc in sc.inc or (acc is None and group is None):
                 if amt > 0:
                     inn += amt
                 else:
                     out -= amt
-    where = sorted(({"category": c, "total": round(t, 2)} for c, t in cats.items()), key=lambda r: -r["total"])
-    return {"in": round(inn, 2), "out": round(out, 2), "left": round(inn - out, 2), "where": where}
+    where = [{"category": c, "total": round(t, 2)} for c, t in cats.items()]
+    if t_out:
+        where.append({"category": "", "label": "Transfers out", "transfer": True, "total": round(t_out, 2)})
+    where.sort(key=lambda r: -r["total"])
+    return {"in": round(inn, 2), "out": round(out, 2), "left": round(inn - out, 2), "where": where,
+            "transferIn": round(t_in, 2), "transferOut": round(t_out, 2)}
 
 
 def goal_progress(items, goals, today):
@@ -203,46 +292,83 @@ def goal_progress(items, goals, today):
     }
 
 
-def repeating(items, accounts, today):
-    """Each repeating entry with its next date and signed monthly average (deposits first); plus the
-    average month in/out over every repeating entry that has not ended."""
+def repeating(items, accounts, today, group=None):
+    """Each repeating entry in the view with its next date and signed monthly average (deposits first); plus
+    the average month in/out over every repeating entry that has not ended. A transfer inside the view has
+    amount shown unsigned, "neutral": True and counts for 0."""
+    sc = Scope(accounts, items, group)
     rows = []
     avg_in = avg_out = 0.0
-    for it in items:
+    for it in sc.items:
         rep = it.get("repeat", "once")
         if rep == "once":
             continue
         nxt = occurrences(it, today, today + timedelta(days=800))
-        per_month = round(signed(it) * REPEATS[rep][1], 2)
-        rows.append({"id": it["id"], "name": it["name"], "kind": it["kind"], "amount": signed(it),
-                     "repeat": rep, "next": nxt[0].isoformat() if nxt else None, "perMonth": per_month,
-                     "category": it.get("category", "")})
+        v = sc.view_signed(it)
+        neutral = it["kind"] == "transfer" and v == 0
+        per_month = round(v * REPEATS[rep][1], 2)
+        rows.append({"id": it["id"], "name": it["name"], "kind": it["kind"], "amount": it["amount"] if neutral else v,
+                     "neutral": neutral, "repeat": rep, "next": nxt[0].isoformat() if nxt else None,
+                     "perMonth": per_month, "category": it.get("category", "")})
         if nxt:  # an ended entry no longer counts
             if per_month > 0:
                 avg_in += per_month
-            else:
+            elif per_month < 0:
                 avg_out -= per_month
     rows.sort(key=lambda r: (r["kind"] != "deposit", r["perMonth"], r["name"]))
     return {"rows": rows, "in": round(avg_in, 2), "out": round(avg_out, 2), "left": round(avg_in - avg_out, 2)}
 
 
-def compute(data, today, year, month):
-    """Everything the page needs for one month on screen (the grid reaches into the neighbouring months)."""
-    items, accounts = data["items"], data["accounts"]
+def warnings(items, accounts, today, group=None):
+    """A bill on an 'inOnly' account, or a transfer out of one: money was meant to only go in. One entry per
+    item with its next date (items that have ended are skipped), soonest first. A warning, never a block."""
+    sc = Scope(accounts, items, group)
+    by = {a["id"]: a for a in accounts}
+    out = []
+    for it in sc.items:
+        if it["kind"] == "deposit":
+            continue
+        acc = sc.src(it)
+        if not by.get(acc, {}).get("inOnly"):
+            continue
+        nxt = occurrences(it, today, today + timedelta(days=800))
+        if nxt:
+            out.append({"account": acc, "accountName": by[acc]["name"], "item": it["id"], "name": it["name"],
+                        "kind": it["kind"], "next": nxt[0].isoformat()})
+    out.sort(key=lambda w: (w["next"], w["name"]))
+    return out
+
+
+def compute(data, today, year, month, group=None):
+    """Everything the page needs for one month on screen (the grid reaches into the neighbouring months),
+    for the whole profile or for one group of accounts."""
+    accounts = data["accounts"]
+    sc = Scope(accounts, data["items"], group)
+    items = sc.items
     first, last = month_range(year, month)
     grid_lo = first - timedelta(days=(first.weekday() + 1) % 7)  # weeks start on Sunday
     grid_hi = last + timedelta(days=(5 - last.weekday()) % 7)
     days = {}
     for d, lst in events(items, grid_lo, grid_hi).items():
-        days[d.isoformat()] = [{"id": it["id"], "amount": amt} for it, amt in sorted(lst, key=lambda e: -e[1])]
-    proj = projection(accounts, items, today, days=max(366, (grid_hi - today).days))
-    cash_total = round(sum(a["balance"] for a in accounts if a.get("kind", "cash") == "cash"), 2)
-    snap_total = round(sum(a["balance"] for a in accounts if a.get("kind") == "snap"), 2)
+        rows = []
+        for it, _ in lst:
+            r = {"id": it["id"], "amount": sc.view_signed(it)}
+            if it["kind"] == "transfer":
+                r["transfer"] = True
+            rows.append(r)
+        days[d.isoformat()] = sorted(rows, key=lambda r: -r["amount"])
+    proj = projection(accounts, data["items"], today, days=max(366, (grid_hi - today).days), group=group)
+    mine = [a for a in accounts if a["id"] in sc.ids]
+    cash = round(sum(float(a["balance"]) for a in mine if sc.kinds[a["id"]] in ("checking", "savings")), 2)
+    debt = round(sum(float(a["balance"]) for a in mine if sc.kinds[a["id"]] == "credit"), 2)
+    snap = round(sum(float(a["balance"]) for a in mine if sc.kinds[a["id"]] == "snap"), 2)
     return {
         "today": today.isoformat(), "gridStart": grid_lo.isoformat(), "gridEnd": grid_hi.isoformat(),
+        "group": group, "groups": groups(accounts),
         "days": days, "balances": proj["days"], "lowest": proj["lowest"], "keep": proj["keep"],
-        "month": month_summary(items, accounts, year, month),
+        "month": month_summary(data["items"], accounts, year, month, group),
         "goalsProgress": goal_progress(items, data["goals"], today),
-        "repeating": repeating(items, accounts, today),
-        "cash": cash_total, "snap": snap_total,
+        "repeating": repeating(data["items"], accounts, today, group),
+        "warnings": warnings(data["items"], accounts, today, group),
+        "cash": cash, "debt": debt, "net": round(cash - debt, 2), "snap": snap,
     }
