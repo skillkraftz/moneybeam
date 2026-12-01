@@ -10,6 +10,9 @@ import copy
 from datetime import date, datetime
 from pathlib import Path
 
+import uuid
+
+from .actuals import BadImport, fingerprint, parse_csv, prepare
 from .model import DEFAULT_GROUP, REPEATS, find_scenario
 
 DEFAULT_PATH = "~/.local/share/moneybeam/money.json"
@@ -29,6 +32,7 @@ class Conflict(ValueError):
 
 def empty_money():
     return {"categories": [], "accounts": [], "items": [], "scenarios": [],
+            "actuals": [], "imports": [],
             "goals": {"monthly": 0, "saveTarget": 0, "saveLabel": ""}}
 
 
@@ -40,6 +44,8 @@ def migrate(m):
     became saveLabel/saveTarget, accounts got an 'order', kind 'cash' became 'checking', and accounts got a
     'group' (Personal) and 'inOnly' (false), and the file got 'scenarios' ([]). Nothing is dropped."""
     m["scenarios"] = list(m.get("scenarios") or [])
+    m["actuals"] = list(m.get("actuals") or [])
+    m["imports"] = list(m.get("imports") or [])
     g = dict(m.get("goals") or {})
     sv = g.pop("savings", None)
     for k, v in (("monthly", 0), ("saveTarget", 0), ("saveLabel", "")):
@@ -61,7 +67,7 @@ def migrate(m):
 
 def is_old(m):
     """True when a raw money dict is in an older format than migrate() produces."""
-    if "savings" in (m.get("goals") or {}) or (m and "scenarios" not in m):
+    if "savings" in (m.get("goals") or {}) or (m and ("scenarios" not in m or "actuals" not in m or "imports" not in m)):
         return True
     return any(a.get("kind", "cash") == "cash" or "order" not in a or "group" not in a or "inOnly" not in a
                for a in m.get("accounts", []))
@@ -175,10 +181,12 @@ class Store:
                 sc["items"] = [r for r in sc["items"] if r["id"] != id_]
                 self.save_money(m)
                 return
-            if coll == "categories" and any(i.get("category") == id_ for i in all_items(m)):
-                raise Conflict("this category is still used by an item")
+            if coll == "categories" and any(i.get("category") == id_ for i in all_items(m) + m["actuals"]):
+                raise Conflict("this category is still used by an item or a transaction")
             if coll == "accounts" and any(id_ in (i.get("account"), i.get("to")) for i in all_items(m)):
                 raise Conflict("this account is still used by an item")
+            if coll == "accounts" and any(a["account"] == id_ for a in m["actuals"]):
+                raise Conflict("this account still has transactions")
             m[coll] = [r for r in m[coll] if r["id"] != id_]
             self.save_money(m)
 
@@ -233,6 +241,90 @@ class Store:
             m["scenarios"] = [s for s in m["scenarios"] if s["id"] != sid]
             self.save_money(m)
 
+    # ---- actuals: what really happened (statements imported, cash typed in) ----
+    def actual_upsert(self, obj):
+        """Add or replace one transaction (manual unless it is an edit of an imported one)."""
+        with self.lock:
+            m = self.money()
+            obj = clean_actual(dict(obj), m)
+            rows = m["actuals"]
+            ids = [r["id"] for r in rows]
+            if obj.get("id") in ids:
+                old = rows[ids.index(obj["id"])]
+                obj["source"] = old["source"]  # an edited imported row stays in its batch, so Undo still removes it
+                rows[ids.index(obj["id"])] = obj
+            else:
+                obj["id"] = new_id("a-", set(ids))
+                obj["source"] = "manual"
+                rows.append(obj)
+            self.save_money(m)
+            return obj
+
+    def actual_delete(self, id_):
+        with self.lock:
+            m = self.money()
+            if not any(r["id"] == id_ for r in m["actuals"]):
+                raise Invalid("unknown transaction")
+            m["actuals"] = [r for r in m["actuals"] if r["id"] != id_]
+            self.save_money(m)
+
+    def import_actuals(self, payload, account=None, source=None, file=None, dry_run=False, now=None):
+        """Import a statement: payload is the JSON shape in docs/actuals-format.md. Rows whose fingerprint is
+        already stored are skipped, but identical rows inside one file are all kept (counted against what is stored,
+        so a re-import adds nothing). Nothing is saved when any row is bad, or on a dry run."""
+        with self.lock:
+            m = self.money()
+            try:
+                acct, batch, rows, unknown = prepare(m, payload, account, source, file)
+            except BadImport as e:
+                raise Invalid(str(e)) from None
+            have = {}
+            for r in m["actuals"]:
+                have[r["fp"]] = have.get(r["fp"], 0) + 1
+            add, skipped = [], 0
+            for r in rows:
+                if have.get(r["fp"], 0) > 0:
+                    have[r["fp"]] -= 1
+                    skipped += 1
+                else:
+                    add.append(r)
+            res = {"account": acct, "total": len(rows), "added": len(add), "skipped": skipped,
+                   "unknownCategories": unknown, "dryRun": bool(dry_run), "batch": None}
+            if dry_run or not add:  # nothing new: no batch is recorded
+                return res
+            now = now or datetime.now()
+            bid = slug("imp-" + now.strftime("%Y%m%d-%H%M%S"), {b["id"] for b in m["imports"]})
+            taken = {r["id"] for r in m["actuals"]}
+            for r in add:
+                r["id"] = new_id("a-", taken)
+                taken.add(r["id"])
+                r["source"] = bid
+            m["actuals"].extend(add)
+            m["imports"].append({"id": bid, "at": now.isoformat(timespec="seconds"), **batch, "count": len(add),
+                                 "from": min(r["date"] for r in add), "to": max(r["date"] for r in add)})
+            self.save_money(m)
+            res["batch"] = bid
+            return res
+
+    def import_csv(self, text, account, source=None, file=None, dry_run=False, now=None):
+        try:
+            payload = parse_csv(text)
+        except BadImport as e:
+            raise Invalid(str(e)) from None
+        return self.import_actuals(payload, account=account, source=source, file=file, dry_run=dry_run, now=now)
+
+    def import_delete(self, bid):
+        """Undo an import: removes the batch and the rows it added."""
+        with self.lock:
+            m = self.money()
+            if not any(b["id"] == bid for b in m["imports"]):
+                raise Invalid("unknown import")
+            n = len([r for r in m["actuals"] if r["source"] == bid])
+            m["actuals"] = [r for r in m["actuals"] if r["source"] != bid]
+            m["imports"] = [b for b in m["imports"] if b["id"] != bid]
+            self.save_money(m)
+            return {"removed": n}
+
     def set_goals(self, g):
         with self.lock:
             m = self.money()
@@ -257,6 +349,34 @@ class Store:
             migrate(m)
             self.save_money(m)
             return {k: len(m[k]) for k in COLLECTIONS}
+
+
+def new_id(prefix, taken):
+    while True:
+        i = prefix + uuid.uuid4().hex[:10]
+        if i not in taken:
+            return i
+
+
+def clean_actual(o, m):
+    check_date(o.get("date"), "date")
+    amount = round(number(o.get("amount"), "amount"), 2)
+    if amount == 0:
+        raise Invalid("amount: must not be zero (use a minus for money out)")
+    acc = o.get("account") or ""
+    if acc not in {a["id"] for a in m["accounts"]}:
+        raise Invalid("account: unknown")
+    cat = o.get("category") or ""
+    if cat and cat not in {c["id"] for c in m["categories"]}:
+        raise Invalid("category: unknown")
+    desc = " ".join(str(o.get("description") or "").split())
+    if not desc:
+        raise Invalid("description: needed")
+    out = {"date": o["date"], "amount": amount, "account": acc, "description": desc, "category": cat,
+           "source": "manual", "fp": fingerprint(acc, o["date"], amount, desc), "note": str(o.get("note") or "")}
+    if o.get("id"):
+        out["id"] = str(o["id"])
+    return out
 
 
 def clean_category(o, m):

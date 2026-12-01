@@ -1,0 +1,10 @@
+{"account": "Everyday Checking", "source": "Bank statement Nov 2026", "statementEnd": "2026-11-30", "endBalance": 2218.88,
+ "transactions": [
+  {"date": "2026-11-01", "amount": 1850.00, "description": "ACME CO PAYROLL", "category": "Paycheck"},
+  {"date": "2026-11-03", "amount": -40.12, "description": "SHELL OIL 1234", "category": "Car"},
+  {"date": "2026-11-04", "amount": -4.50, "description": "CORNER COFFEE", "category": "Food"},
+  {"date": "2026-11-04", "amount": -4.50, "description": "CORNER COFFEE", "category": "Food"},
+  {"date": "2026-11-09", "amount": -87.31, "description": "GROCERY MART #22", "category": "Food"},
+  {"date": "2026-11-15", "amount": -1200.00, "description": "RENT NOV", "category": "Rent"},
+  {"date": "2026-11-21", "amount": -15.99, "description": "STREAMING SERVICE", "category": "Fun stuff"}
+ ]}

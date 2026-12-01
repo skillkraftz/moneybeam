@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import __version__
-from .model import REPEATS, compute, effective_items, find_scenario, timeline, total_series, ui_items
+from .model import REPEATS, compute, effective_items, find_scenario, timeline, total_series, ui_items, visible_actuals, group_of
 from .store import COLLECTIONS, Conflict, Invalid
 
 UI = Path(__file__).parent / "ui"
@@ -35,6 +35,9 @@ def make_handler(store):
         def body(self):
             n = int(self.headers.get("Content-Length") or 0)
             return json.loads(self.rfile.read(n) or b"{}")
+
+        def raw(self):
+            return self.rfile.read(int(self.headers.get("Content-Length") or 0))
 
         def guarded(self, fn):
             try:
@@ -64,12 +67,22 @@ def make_handler(store):
                     data = store.money()
                     sid = q.get("scenario") if find_scenario(data, q.get("scenario")) else None  # a gone scenario: the plan
                     out = compute(data, t, y, m, group, sid)
-                    shown = dict(data, items=ui_items(data, sid), scenarios=[
+                    shown = dict(data, items=ui_items(data, sid), actuals=None, scenarios=[
                         {k: sc[k] for k in ("id", "name", "from", "created")} for sc in data["scenarios"]])
+                    shown.pop("actuals")
+                    mine = {a["id"] for a in data["accounts"] if not group or group_of(a) == group}
+                    out["actuals"] = visible_actuals(data, out["gridStart"], out["gridEnd"], group)
+                    shown["imports"] = [b for b in data["imports"] if b["account"] in mine]
                     out.update({"data": shown, "repeats": {k: v[0] for k, v in REPEATS.items()},
                                 "year": y, "monthNum": m, "version": __version__})
                     return out
                 return self.guarded(state)
+            if path == "/api/imports":
+                return self.guarded(lambda: store.money()["imports"])
+            if path == "/api/actuals":
+                q = {k: v[-1] for k, v in parse_qs(query).items()}
+                return self.guarded(lambda: visible_actuals(store.money(), q.get("from") or "0000-01-01",
+                                                            q.get("to") or "9999-12-31", q.get("group") or None))
             if path == "/api/timeline":
                 q = {k: v[-1] for k, v in parse_qs(query).items()}
                 group = q.get("group") or None
@@ -110,6 +123,16 @@ def make_handler(store):
                 return self.send(404, {"error": "not found"})
             if len(parts) != 2:
                 return self.send(404, {"error": "not found"})
+            if parts[1] == "actuals":
+                return self.guarded(lambda: store.actual_upsert(self.body()))
+            if parts[1] == "imports":  # a JSON or CSV body; ?account= (needed for CSV), ?source=, ?file=, ?dry=1
+                def imp():
+                    raw = self.raw().decode("utf-8-sig")
+                    kw = {"source": q.get("source") or None, "file": q.get("file") or None, "dry_run": q.get("dry") == "1"}
+                    if "csv" in (self.headers.get("Content-Type") or ""):
+                        return store.import_csv(raw, q.get("account"), **kw)
+                    return store.import_actuals(json.loads(raw or "{}"), account=q.get("account") or None, **kw)
+                return self.guarded(imp)
             if parts[1] == "goals":
                 return self.guarded(lambda: store.set_goals(self.body()))
             if parts[1] in COLLECTIONS:  # ?scenario=ID sends an item edit into that scenario only
@@ -123,6 +146,13 @@ def make_handler(store):
                     store.scenario_delete(parts[2])
                     return {"ok": True}
                 return self.guarded(rms)
+            if parts[:1] == ["api"] and len(parts) == 3 and parts[1] == "imports":
+                return self.guarded(lambda: store.import_delete(parts[2]))
+            if parts[:1] == ["api"] and len(parts) == 3 and parts[1] == "actuals":
+                def rma():
+                    store.actual_delete(parts[2])
+                    return {"ok": True}
+                return self.guarded(rma)
             if parts[:1] == ["api"] and len(parts) == 3 and parts[1] in COLLECTIONS:
                 def rm():
                     store.delete(parts[1], parts[2], q.get("scenario") or None)
