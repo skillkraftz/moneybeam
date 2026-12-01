@@ -99,6 +99,9 @@ def main():
                 page.click("#delBtn"); page.click("#delBtn")
                 page.wait_for_function("document.querySelectorAll('.cal .day:not(.other)')[26].querySelectorAll('.chip').length === 0")
                 print("add/delete in the browser: ok")
+            if w >= 1000:  # the accounts table fits its panel: every column shows, no sideways scroll
+                tw = page.locator("#accTable").locator("xpath=..")
+                assert tw.evaluate("e => e.scrollWidth - e.clientWidth") <= 0, "accounts table is clipped"
             tl = page.locator("section[aria-label=Timeline]")
             tl.scroll_into_view_if_needed()
             assert tl.locator("#tlSvg path.line").count() >= 1, "no chart lines"
