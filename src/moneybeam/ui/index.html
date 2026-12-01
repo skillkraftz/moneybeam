@@ -43,6 +43,7 @@ h2 { font-size: 1.15rem; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; }
 button:hover { border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: default; }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 button.danger { color: var(--out); }
 button:focus-visible, input:focus-visible, select:focus-visible, .chip:focus-visible, .day:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -197,6 +198,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
         <label class="groupPick"><span class="label">View</span><select id="groupSel" aria-label="Show one group of accounts"><option value="">All</option></select></label>
         <label class="groupPick"><span class="label">Open</span><select id="scnSel" aria-label="Open your plan or a scenario"><option value="">My plan</option></select></label>
         <button id="newScn" title="A what-if copy of what is open, from a date you choose">New scenario</button>
+        <button id="fromMonth" title="A what-if drafted from what really happened in the month on screen" disabled>Make a scenario from this month</button>
       </div>
     </div>
     <div class="monthnav">
@@ -391,6 +393,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
   </form>
 </div>
 
+<script src="/draft.js"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -765,6 +768,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
     const ym = S.year + "-" + pad(S.monthNum), cs = cats();
     $("txMonth").textContent = "· " + new Date(S.year, S.monthNum - 1, 1).toLocaleString("en-US", { month: "long", year: "numeric" }) + (group ? " · " + group : "");
     const rows = (S.actuals || []).filter((a) => a.date.startsWith(ym));
+    $("fromMonth").disabled = !rows.length || ym > S.today.slice(0, 7); // only a month that has real transactions and has started
     rows.sort((a, b) => (txSort.by === "amount" ? a.amount - b.amount : a.date < b.date ? -1 : a.date > b.date ? 1 : 0) * txSort.dir || (a.id < b.id ? -1 : 1));
     for (const [id, by] of [["sortDate", "date"], ["sortAmount", "amount"]]) { const b = $(id); b.setAttribute("aria-pressed", String(txSort.by === by)); b.textContent = (by === "date" ? "Date" : "Amount") + (txSort.by === by ? (txSort.dir > 0 ? " ▲" : " ▼") : ""); }
     const tb = $("txTable").tBodies[0]; tb.replaceChildren();
@@ -877,6 +881,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
   $("addTransfer").onclick = () => openSheet(null, null, "transfer");
   $("groupSel").onchange = () => { group = $("groupSel").value; saveGroup(); load(group ? "Showing " + group + "." : "Showing everything.").catch((e) => setStatus("Couldn't load your data: " + e.message, true)); };
   const fail = (e) => setStatus("Couldn't load your data: " + e.message, true);
+  $("fromMonth").onclick = () => window.moneybeamDraft.open(S.year + "-" + pad(S.monthNum), () => location.reload()).catch((e) => setStatus("Couldn't draft that month: " + e.message, true));
   $("scnSel").onchange = () => { scenario = $("scnSel").value; saveScenario(); tlData = ""; load(scenario ? "Opened the scenario." : "Showing your plan.").catch(fail); };
   let scnMode = null;
   const firstOfNextMonth = () => ymd(new Date(TODAY.getFullYear(), TODAY.getMonth() + 1, 1));
