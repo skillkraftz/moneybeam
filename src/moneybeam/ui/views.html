@@ -97,14 +97,18 @@ table.pva tr.unp td:first-child { font-style: italic; }
 .big { font-family: var(--f-num); font-size: 1.5rem; font-weight: 600; }
 .ycost { display: grid; gap: 8px; }
 .yrow { display: grid; grid-template-columns: minmax(8em, 15em) 1fr 6.5em 6.5em; gap: 4px 12px; align-items: center; }
-.yrow .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yrow .nm { min-width: 0; overflow-wrap: anywhere; }
+.yrow .nm .rep { white-space: nowrap; }
 .yrow .track { min-width: 0; }
 .yrow .bar { height: 12px; border-radius: 4px; background: var(--c); min-width: 2px; }
 .yrow .y { text-align: right; font-weight: 600; }
 .yrow .m { text-align: right; color: var(--muted); }
 .yhead { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
 @media (max-width: 600px) {
-  .yrow { grid-template-columns: 1fr 5.5em 5.5em; }
+  .yrow { grid-template-columns: minmax(0, 1fr) 5.5em 5.5em; }
+  .yrow .nm .rep { display: block; }
+  button, nav.top a, select, input:not([type=checkbox]):not([type=radio]):not([type=color]) { min-height: 40px; box-sizing: border-box; }
+  nav.top a { display: inline-flex; align-items: center; }
   .yrow .track { grid-column: 1 / -1; grid-row: 2; }
   .yrow.yhead .track { display: none; }
 }
@@ -362,7 +366,7 @@ table.pva tr.unp td:first-child { font-style: italic; }
     $("yList").replaceChildren(
       ...(y.rows.length ? [el("div", { class: "yrow yhead" }, el("span", {}, "Bill"), el("span", { class: "track" }), el("span", { style: "text-align:right" }, "Per year"), el("span", { style: "text-align:right" }, "Per month"))] : [el("div", { class: "empty" }, "No repeating bills in this view.")]),
       ...y.rows.map((r) => el("div", { class: "yrow" },
-        el("span", { class: "nm", title: r.name }, r.name + " ", el("span", { class: "muted small" }, REPEAT[r.repeat] || "")),
+        el("span", { class: "nm", title: r.name }, r.name + " ", el("span", { class: "muted small rep" }, REPEAT[r.repeat] || "")),
         el("div", { class: "track" }, el("div", { class: "bar", style: `--c:${catColor(r.category)};width:${Math.max(0.5, r.yearly / max * 100)}%` })),
         el("span", { class: "num y" }, money(r.yearly)), el("span", { class: "num m" }, money(r.perMonth)))));
   }

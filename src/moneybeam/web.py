@@ -104,6 +104,8 @@ def make_handler(store):
                                 "categories": data["categories"], "repeats": {k: v[0] for k, v in REPEATS.items()}})
                     return out
                 return self.guarded(dr)
+            if path == "/daygrid.js":
+                return self.send(200, (UI / "daygrid.js").read_bytes(), "text/javascript; charset=utf-8")
             if path == "/draft.js":
                 return self.send(200, (UI / "draft.js").read_bytes(), "text/javascript; charset=utf-8")
             if path == "/api/imports":

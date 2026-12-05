@@ -75,8 +75,8 @@ td.in, .num.in { color: var(--in); } .num.out { color: var(--out); }
 .day .bal { font-family: var(--f-num); font-size: 0.68rem; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: auto; text-align: right; }
 .day .bal.neg { color: var(--out); font-weight: 600; }
 .chip { display: flex; justify-content: space-between; gap: 4px; font-size: 0.72rem; border-radius: 5px; padding: 1px 5px; border-left: 4px solid var(--c, var(--muted)); background: color-mix(in srgb, var(--c, var(--muted)) 16%, var(--panel)); cursor: pointer; min-width: 0; }
-.chip .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.chip .a { font-family: var(--f-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chip .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 0; }
+.chip .a { font-family: var(--f-num); font-variant-numeric: tabular-nums; white-space: nowrap; flex: 0 0 auto; }
 .chip .a.in { color: var(--in); } .chip .a.out { color: var(--out); }
 .chip.xfer { --c: var(--muted); background: transparent; border: 1px dashed var(--muted); border-left-width: 4px; color: var(--muted); }
 .chip .a.xfer { color: var(--muted); }
@@ -119,11 +119,38 @@ td.in, .num.in { color: var(--in); } .num.out { color: var(--out); }
 .warnbox h2 { color: var(--warn); font-size: 1rem; }
 .accTable input[type=text] { width: 100%; min-width: 7.5em; }
 .accTable select { max-width: 9em; }
-.agenda { display: none; }
+.agenda, .mgrid, .selday, .agendaWrap { display: none; }
+.mgrid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.mgrid .mdow { text-align: center; font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; padding: 2px 0; }
+.mgrid .mcell { position: relative; min-height: 52px; min-width: 0; padding: 4px 2px 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); display: flex; flex-direction: column; align-items: center; gap: 2px; font: inherit; }
+.mgrid .mcell.other { background: var(--other); color: var(--muted); }
+.mgrid .mcell.today { border: 2px solid var(--accent); padding: 3px 1px 2px; }
+.mgrid .mcell.sel { background: var(--today); box-shadow: 0 0 0 2px var(--accent) inset; }
+.mgrid .mcell .n { font-size: 0.82rem; font-weight: 600; line-height: 1.1; }
+.mgrid .mcell .dots { display: flex; gap: 2px; height: 6px; align-items: center; }
+.mgrid .mcell .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+.mgrid .mcell .dots i.in { background: var(--in); } .mgrid .mcell .dots i.out { background: var(--out); }
+.mgrid .mcell .dots i.x { background: transparent; border: 1.5px solid var(--muted); box-sizing: border-box; }
+.mgrid .mcell .net { font-family: var(--f-num); font-size: 0.6rem; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+.mgrid .mcell .net.in { color: var(--in); } .mgrid .mcell .net.out { color: var(--out); }
+.mgrid .mcell.low::after { content: ""; position: absolute; top: 3px; right: 3px; width: 0; height: 0; border-top: 9px solid var(--out); border-left: 9px solid transparent; border-top-right-radius: 6px; }
+.selday { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; gap: 8px; }
+.selday .sdhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.selday .sdhead b { font-family: var(--f-display); font-size: 1.05rem; }
+.selday .sditems { display: grid; gap: 6px; min-width: 0; }
+.selday .chip { font-size: 0.85rem; padding: 6px 8px; min-height: 40px; align-items: center; }
+.agendaWrap { margin-top: 10px; }
+.agendaWrap button { width: 100%; }
+.agenda.collapsed { display: none !important; }
 .agenda .row { display: grid; grid-template-columns: 4.2em 1fr auto; gap: 8px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .agenda .row .d { font-weight: 600; font-size: 0.85rem; }
 .agenda .items { display: grid; gap: 4px; min-width: 0; }
-@media (max-width: 720px) { .cal { display: none; } .agenda { display: block; } }
+@media (max-width: 720px) { .cal { display: none; } .agenda { display: block; } .mgrid { display: grid; } .selday { display: grid; } .agendaWrap { display: block; } }
+@media (max-width: 600px) {
+  button, nav.top a, select, input:not([type=checkbox]):not([type=radio]):not([type=color]) { min-height: 40px; box-sizing: border-box; }
+  nav.top a { display: inline-flex; align-items: center; }
+  .cat input[type=text], .cat input[type=color] { min-height: 0; }
+}
 
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
 .tablewrap { overflow-x: auto; }
@@ -241,6 +268,9 @@ tfoot td { font-weight: 600; border-bottom: none; }
 
   <section class="panel" aria-label="Calendar">
     <div class="cal" id="cal"></div>
+    <div class="mgrid" id="mgrid" role="grid" aria-label="Month"></div>
+    <div class="selday" id="selday" aria-live="polite"></div>
+    <div class="agendaWrap"><button type="button" id="agendaBtn" aria-expanded="false">Show the whole month</button></div>
     <div class="agenda" id="agenda"></div>
     <p class="small muted" style="margin:10px 0 0">Tap a day to add something on that date. Tap an entry to change it. The small number at the bottom of each day is your projected checking balance at the end of that day (savings, cards and SNAP not included). A dashed entry with an arrow is a transfer between accounts.</p>
   </section>
@@ -394,6 +424,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
 </div>
 
 <script src="/draft.js"></script>
+<script src="/daygrid.js"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -458,6 +489,33 @@ tfoot td { font-weight: 600; border-bottom: none; }
       else if (past) c.classList.add("faded");
       return c; })]; };
 
+  // Phone: a compact 7-column month (Sun first, like the desktop). Tap a day: its entries show under the grid.
+  const DG = window.moneybeamDayGrid;
+  let selDay = null, agendaOpen = false, phoneCtx = null;
+  const summaryEntries = (k, list) => (parse(k) <= TODAY && actualsOn(k).length) ? actualsOn(k).map((a) => ({ amount: a.amount, transfer: !!a.xfer })) : list.map((e) => ({ amount: e.amt, transfer: e.it.kind === "transfer" }));
+  function renderPhoneGrid(m, dayEvents, hasBal, gridStart, gridEnd) {
+    phoneCtx = { m, dayEvents, hasBal };
+    const mk = `${S.year}-${pad(S.monthNum)}`;
+    selDay = DG.pickDay(selDay, mk, ymd(TODAY));
+    const g = $("mgrid"); g.replaceChildren(...["S", "M", "T", "W", "T", "F", "S"].map((d, i) => el("div", { class: "mdow", "aria-label": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][i] }, d)));
+    for (let d = gridStart; d <= gridEnd; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+      const k = ymd(d), sum = DG.daySummary(summaryEntries(k, dayEvents(k)), hasBal && d >= TODAY ? S.balances[k] : undefined);
+      const dots = el("span", { class: "dots" }, ...["in", "out", "x"].flatMap((t) => Array.from({ length: Math.min(1, sum.dots[t === "x" ? "xfer" : t]) }, () => el("i", { class: t }))));
+      const showNet = sum.net !== 0;
+      const cls = "mcell" + (d.getMonth() !== m ? " other" : "") + (+d === +TODAY ? " today" : "") + (k === selDay ? " sel" : "") + (sum.low ? " low" : "");
+      g.append(el("button", { type: "button", class: cls, "data-day": k, "aria-pressed": String(k === selDay), "aria-label": `${d.toDateString()}${sum.count ? ", " + sum.count + " entries, net " + money(sum.net, true) : ""}${sum.low ? ", balance below zero" : ""}`, onclick: () => { selDay = k; renderPhoneGrid(m, dayEvents, hasBal, gridStart, gridEnd); } },
+        el("span", { class: "n" }, d.getDate()), dots, showNet ? el("span", { class: "net " + (sum.net > 0 ? "in" : sum.net < 0 ? "out" : "") }, DG.compact(sum.net)) : null));
+    }
+    const k = selDay, d = parse(k), v = S.balances[k], sd = $("selday"), list = dayChips(k, dayEvents(k));
+    sd.replaceChildren(el("div", { class: "sdhead" }, el("b", {}, d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })),
+      hasBal && v !== undefined && d >= TODAY ? el("span", { class: "num small " + (v < 0 ? "out" : "muted") }, "Balance " + money(Math.round(v))) : null),
+      el("div", { class: "sditems" }, ...(list.length ? list : [el("div", { class: "small muted" }, "Nothing on this day.")])),
+      el("div", {}, el("button", { type: "button", onclick: () => openSheet(null, k) }, "+ Add on this day")));
+    $("agenda").classList.toggle("collapsed", !agendaOpen);
+    $("agendaBtn").textContent = agendaOpen ? "Hide the whole month" : "Show the whole month"; $("agendaBtn").setAttribute("aria-expanded", String(agendaOpen));
+  }
+  $("agendaBtn").addEventListener("click", () => { agendaOpen = !agendaOpen; $("agenda").classList.toggle("collapsed", !agendaOpen); $("agendaBtn").textContent = agendaOpen ? "Hide the whole month" : "Show the whole month"; $("agendaBtn").setAttribute("aria-expanded", String(agendaOpen)); });
+
   function render() {
     const y = S.year, m = S.monthNum - 1, its = items();
     $("monthLabel").textContent = new Date(y, m, 1).toLocaleString("en-US", { month: "long", year: "numeric" });
@@ -476,6 +534,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
       if (hasBal && S.balances[k] !== undefined && d >= TODAY) { const v = S.balances[k]; cell.append(el("div", { class: "bal" + (v < 0 ? " neg" : "") }, money(Math.round(v)))); }
       cal.append(cell);
     }
+    renderPhoneGrid(m, dayEvents, hasBal, gridStart, gridEnd);
     const ag = $("agenda"); ag.replaceChildren();
     const days = [...new Set([...Object.keys(S.days), ...(S.actuals || []).map((a) => a.date)])].filter((k) => parse(k) >= mStart && parse(k) <= mEnd && (dayEvents(k).length || (parse(k) <= TODAY && actualsOn(k).length))).sort();
     if (!days.length) ag.append(el("div", { class: "empty" }, "Nothing this month yet. Use + Deposit or + Bill."));
