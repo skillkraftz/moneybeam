@@ -139,13 +139,14 @@ td.in, .num.in { color: var(--in); } .num.out { color: var(--out); }
 .selday .sdhead b { font-family: var(--f-display); font-size: 1.05rem; }
 .selday .sditems { display: grid; gap: 6px; min-width: 0; }
 .selday .chip { font-size: 0.85rem; padding: 6px 8px; min-height: 40px; align-items: center; }
+.helpPhone { display: none; }
 .agendaWrap { margin-top: 10px; }
 .agendaWrap button { width: 100%; }
 .agenda.collapsed { display: none !important; }
 .agenda .row { display: grid; grid-template-columns: 4.2em 1fr auto; gap: 8px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .agenda .row .d { font-weight: 600; font-size: 0.85rem; }
 .agenda .items { display: grid; gap: 4px; min-width: 0; }
-@media (max-width: 720px) { .cal { display: none; } .agenda { display: block; } .mgrid { display: grid; } .selday { display: grid; } .agendaWrap { display: block; } }
+@media (max-width: 720px) { .cal { display: none; } .agenda { display: block; } .mgrid { display: grid; } .selday { display: grid; } .agendaWrap { display: block; } .helpDesk { display: none; } .helpPhone { display: block; } }
 @media (max-width: 600px) {
   button, nav.top a, select, input:not([type=checkbox]):not([type=radio]):not([type=color]) { min-height: 40px; box-sizing: border-box; }
   nav.top a { display: inline-flex; align-items: center; }
@@ -272,7 +273,8 @@ tfoot td { font-weight: 600; border-bottom: none; }
     <div class="selday" id="selday" aria-live="polite"></div>
     <div class="agendaWrap"><button type="button" id="agendaBtn" aria-expanded="false">Show the whole month</button></div>
     <div class="agenda" id="agenda"></div>
-    <p class="small muted" style="margin:10px 0 0">Tap a day to add something on that date. Tap an entry to change it. The small number at the bottom of each day is your projected checking balance at the end of that day (savings, cards and SNAP not included). A dashed entry with an arrow is a transfer between accounts.</p>
+    <p class="small muted helpDesk" style="margin:10px 0 0">Tap a day to add something on that date. Tap an entry to change it. The small number at the bottom of each day is your projected checking balance at the end of that day (savings, cards and SNAP not included). A dashed entry with an arrow is a transfer between accounts.</p>
+    <p class="small muted helpPhone" style="margin:10px 0 0">Dots: green in, red out, hollow transfer. The number is the day's net; a red corner means checking is below $0.<br>Tap a day to see its entries and balance.</p>
   </section>
 
   <section class="panel" aria-label="Transactions" id="txPanel">
