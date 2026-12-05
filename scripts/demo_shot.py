@@ -141,8 +141,8 @@ def main():
                 page.mouse.click(box["x"] + box["width"] * 0.4, box["y"] + 120)
                 page.wait_for_selector("#tlTip:not([hidden])")
                 tl.screenshot(path=str(out / "timeline-phone-tap.png"))
-            if name == "phone":  # the agenda replaces the grid
-                assert page.is_visible("#agenda") and not page.is_visible("#cal")
+            if name == "phone":  # the month grid replaces the desktop calendar (the agenda sits behind "Show the whole month")
+                assert page.is_visible("#mgrid") and not page.is_visible("#cal")
             assert page.is_visible("#warnBox") and "Dentist" in page.inner_text("#warnBox"), "inOnly warning missing"
             # one group at a time: Business A, remembered across a reload
             page.select_option("#groupSel", "Business A")
