@@ -142,6 +142,34 @@ body.failed .pickers, body.failed .monthnav, body.failed .adds, body.failed .opt
 .warnbox ul { margin: 6px 0 0; padding-left: 1.2em; display: grid; gap: 3px; }
 .warnbox h2 { color: var(--warn); font-size: 1rem; }
 .accTable input[type=text] { width: 100%; min-width: 7.5em; }
+.accTable textarea.accName { max-height: calc(2.6em + 14px); }
+.accTable textarea.accName:focus { max-height: none; }
+.showAll { display: none; margin-top: 8px; width: 100%; }
+@media (max-width: 720px) { .actstrip .stat:nth-child(3) { order: -1; } }
+@media (max-width: 600px) {
+  .accTable, .accTable tbody, .accTable tfoot, #itemTable, #itemTable tbody, #itemTable tfoot { display: block; }
+  .accTable thead, #itemTable thead { display: none; }
+  .accTable tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .accTable tbody td { padding: 0; min-width: 0; text-align: left; }
+  .accTable td.cName { grid-column: 1 / -1; } .accTable td.cName textarea { min-width: 0; }
+  .accTable td.cBal { grid-column: 2; grid-row: 2; } .accTable td.cKind { grid-column: 1; grid-row: 2; }
+  .accTable td.cGroup { grid-column: 1 / -1; display: grid; grid-template-columns: 4.5em minmax(0, 1fr); align-items: center; }
+  .accTable td.cOnly { grid-column: 1; font-size: 0.8rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .accTable td.cOnly::after { content: "In only: warn if money goes out"; }
+  .accTable td.cUpd { grid-column: 1; font-size: 0.8rem; } .accTable td.cUpd::before { content: "Updated "; }
+  .accTable td.cDel { grid-column: 2; grid-row: auto; }
+  .accTable td.cGroup::before { content: "Group"; font-size: 0.8rem; color: var(--muted); }
+  .accTable td.cBal input { width: 7.5em; } .accTable td.cKind select { max-width: 100%; }
+  .accTable tfoot tr { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; flex-wrap: wrap; } .accTable tfoot td { padding: 0; display: block; }
+  #itemTable tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  #itemTable tbody td { padding: 0; text-align: left; min-width: 0; overflow-wrap: anywhere; }
+  #itemTable td.iName { grid-column: 1; font-weight: 600; } #itemTable td.iAmt { grid-column: 2; grid-row: 1; text-align: right; }
+  #itemTable td.iCat, #itemTable td.iHow, #itemTable td.iNext, #itemTable td.iPer { grid-column: 1 / -1; font-size: 0.8rem; color: var(--muted); }
+  #itemTable td.iHow::before { content: "Repeats "; } #itemTable td.iNext::before { content: "Next: "; } #itemTable td.iPer::before { content: "Per month: "; }
+  #itemTable tfoot tr { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; } #itemTable tfoot td { padding: 0; }
+  #itemTable.collapsed tbody tr.more { display: none; }
+  .showAll { display: block; }
+}
 .accTable select { max-width: 9em; }
 .agenda, .mgrid, .selday, .agendaWrap { display: none; }
 .mgrid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
@@ -375,6 +403,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
   <section class="panel" aria-label="All repeating entries">
     <h2>Everything that repeats</h2>
     <div class="tablewrap"><table id="itemTable"><thead><tr><th>Name</th><th>Category</th><th>How often</th><th>Next</th><th class="r">Amount</th><th class="r">Per month</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+    <button type="button" class="showAll" id="showAll" hidden>Show all</button>
   </section>
 </div>
 
@@ -652,7 +681,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
       const id = a.id;
       const name = el("textarea", { rows: "1", class: "accName", "aria-label": "Account name", id: "accn-" + id }); name.value = a.name || ""; // a textarea so a long name wraps to two lines
       const fit = () => { name.style.height = "auto"; name.style.height = name.scrollHeight + 2 + "px"; };
-      name.addEventListener("input", fit); name.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); name.blur(); } }); setTimeout(fit, 0);
+      name.addEventListener("input", fit); name.addEventListener("focus", fit); name.addEventListener("blur", fit); name.title = name.value; name.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); name.blur(); } }); setTimeout(fit, 0);
       name.addEventListener("change", () => save("accounts", { ...a, name: name.value.replace(/\s+/g, " ").trim() || "Account" }));
       const kind = el("select", { "aria-label": "Kind", id: "acck-" + id }, ...Object.entries(KIND_LABEL).map(([k, l]) => el("option", { value: k }, l)));
       kind.value = kindOf(a); kind.addEventListener("change", () => save("accounts", { ...a, kind: kind.value }));
@@ -663,8 +692,8 @@ tfoot td { font-weight: 600; border-bottom: none; }
       const bal = el("input", { type: "number", step: "0.01", value: a.balance ?? 0, "aria-label": kindOf(a) === "credit" ? "Amount owed" : "Balance", title: kindOf(a) === "credit" ? "Amount you owe" : "", style: "width:7.5em;text-align:right", class: "num", id: "accb-" + id });
       bal.addEventListener("change", () => save("accounts", { ...a, balance: Number(bal.value || 0), asOf: S.today }));
       const del = el("button", { class: "danger", "aria-label": "Remove account" }, "Remove");
-      del.addEventListener("click", () => { if (del.dataset.armed) remove("accounts", id); else { del.dataset.armed = "1"; del.textContent = "Sure?"; setTimeout(() => { del.textContent = "Remove"; delete del.dataset.armed; }, 3000); } });
-      tb.append(el("tr", {}, el("td", {}, name), el("td", {}, kind), el("td", {}, grp), el("td", {}, only), el("td", { class: "r" }, bal), el("td", { class: "small muted" }, a.asOf ? parse(a.asOf).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—"), el("td", { class: "r" }, del)));
+      del.addEventListener("click", () => { if (del.dataset.armed) remove("accounts", id); else { del.dataset.armed = "1"; del.textContent = "Sure?"; } });
+      tb.append(el("tr", {}, el("td", { class: "cName" }, name), el("td", { class: "cKind" }, kind), el("td", { class: "cGroup" }, grp), el("td", { class: "cOnly" }, only), el("td", { class: "r cBal" }, bal), el("td", { class: "small muted cUpd" }, a.asOf ? parse(a.asOf).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—"), el("td", { class: "r cDel" }, del)));
     }
     $("groupList").replaceChildren(...S.groups.map((g) => el("option", { value: g })));
     const foot = [el("tr", {}, el("td", { colspan: "4" }, (group ? group + ": " : "") + "checking + savings"), el("td", { class: "r num" }, money(S.cash)), el("td", { colspan: "2", class: "small muted" }, S.snap ? `plus ${money(S.snap)} SNAP` : ""))];
@@ -689,11 +718,14 @@ tfoot td { font-weight: 600; border-bottom: none; }
     }
   }
 
+  let itemsOpen = false;
   function renderItems() {
     const tb = $("itemTable").tBodies[0]; tb.replaceChildren(); const cs = cats(), R = S.repeating;
-    for (const r of R.rows) { const xf = r.kind === "transfer", c = xf ? { name: "Transfer", color: "#8a96a3" } : cs[r.category] || { name: "Uncategorized", color: "#8a96a3" };
-      tb.append(el("tr", { style: "cursor:pointer", onclick: () => openSheet(r.id) }, el("td", {}, (xf ? "⇄ " : "") + r.name), el("td", {}, el("span", { class: "swatch", style: `--c:${safeColor(c.color)}` }), c.name), el("td", {}, REPEAT_LABEL[r.repeat] || r.repeat),
-        el("td", { class: "small" }, r.next ? parse(r.next).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "ended"), el("td", { class: "r num " + (r.neutral ? "muted" : r.amount > 0 ? "in" : "") }, r.neutral ? money(r.amount) : money(r.amount, true)), el("td", { class: "r num muted" }, r.neutral ? "—" : money(Math.round(r.perMonth))))); }
+    const soon = new Set([...R.rows].filter((r) => r.next).sort((x, y) => x.next.localeCompare(y.next)).slice(0, 5).map((r) => r.id)); // the phone shows the 5 that come next
+    R.rows.forEach((r) => { const xf = r.kind === "transfer", c = xf ? { name: "Transfer", color: "#8a96a3" } : cs[r.category] || { name: "Uncategorized", color: "#8a96a3" };
+      tb.append(el("tr", { class: soon.has(r.id) ? "" : "more", style: "cursor:pointer", onclick: () => openSheet(r.id) }, el("td", { class: "iName" }, (xf ? "⇄ " : "") + r.name), el("td", { class: "iCat" }, el("span", { class: "swatch", style: `--c:${safeColor(c.color)}` }), c.name), el("td", { class: "iHow" }, REPEAT_LABEL[r.repeat] || r.repeat),
+        el("td", { class: "small iNext" }, r.next ? parse(r.next).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "ended"), el("td", { class: "r num iAmt " + (r.neutral ? "muted" : r.amount > 0 ? "in" : "") }, r.neutral ? money(r.amount) : money(r.amount, true)), el("td", { class: "r num muted iPer" }, r.neutral ? "—" : money(Math.round(r.perMonth))))); });
+    const sa = $("showAll"), many = R.rows.length > 5; sa.hidden = !many; $("itemTable").classList.toggle("collapsed", many && !itemsOpen); sa.textContent = itemsOpen ? "Show fewer" : `Show all (${R.rows.length})`;
     if (!R.rows.length) tb.append(el("tr", {}, el("td", { colspan: "6", class: "muted" }, "Nothing repeating yet.")));
     $("itemTable").tFoot.replaceChildren(el("tr", {}, el("td", { colspan: "5" }, `Average month: ${money(Math.round(R.in))} in, ${money(Math.round(R.out))} out`), el("td", { class: "r num" }, money(Math.round(R.left), true))));
   }
@@ -899,7 +931,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
     if (!batches.length) bs.append(el("span", { class: "muted small" }, "No imports yet."));
     for (const b of batches) {
       const undo = el("button", { class: "danger", "aria-label": "Undo import " + b.source }, "Undo");
-      undo.addEventListener("click", () => { if (undo.dataset.armed) removeBatch(b.id); else { undo.dataset.armed = "1"; undo.textContent = `Sure? Removes ${b.count}`; setTimeout(() => { undo.textContent = "Undo"; delete undo.dataset.armed; }, 3500); } });
+      undo.addEventListener("click", () => { if (undo.dataset.armed) removeBatch(b.id); else { undo.dataset.armed = "1"; undo.textContent = `Sure? Removes ${b.count}`; } });
       bs.append(el("div", { class: "batch" }, el("div", { class: "what" }, el("b", {}, b.source), el("div", { class: "small muted" }, `${b.count} transactions to ${accNameOf(b.account)}, ${longDate(b.from)} to ${longDate(b.to)}${b.file ? " · " + b.file : ""}${b.endBalance !== undefined ? " · ending balance " + money(b.endBalance) : ""}`)), undo));
     }
   }
@@ -1031,6 +1063,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
   $("scnDel").onclick = () => { const b = $("scnDel"); if (!b.dataset.armed) { b.dataset.armed = S.scenario.id; b.textContent = "Sure? Delete it"; return; } // stays armed until the person acts (renderScenario disarms it when another scenario opens)
     delete b.dataset.armed; b.textContent = "Delete"; const id = S.scenario.id;
     api("DELETE", "/api/scenarios/" + encodeURIComponent(id)).then(() => { scenario = ""; saveScenario(); tlData = ""; return load("Scenario deleted. Showing your plan."); }).catch((err) => setStatus("Couldn't delete: " + err.message, true)); };
+  $("showAll").onclick = () => { itemsOpen = !itemsOpen; renderItems(); };
   $("addAccount").onclick = () => S && save("accounts", { name: "New account", kind: "checking", group: group || "Personal", balance: 0, asOf: S.today, order: S.data.accounts.length });
   $("addCat").onclick = () => S && save("categories", { name: "New category", color: "#6b7fd7" });
   $("gMonthly").addEventListener("change", () => goals({ monthly: Number($("gMonthly").value || 0) }));
