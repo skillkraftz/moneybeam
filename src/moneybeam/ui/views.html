@@ -411,9 +411,11 @@ table.pva tr.unp td:first-child { font-style: italic; }
 
   // ---------- loading ----------
   function setStatus(t, err) { $("status").textContent = t; $("status").className = "status" + (err ? " err" : ""); }
+  let loadSeq = 0; // only the newest load may draw
   async function load() {
-    const u = new URLSearchParams({ months }); if (group) u.set("group", group); if (scenario) u.set("scenario", scenario);
+    const mine = ++loadSeq, u = new URLSearchParams({ months }); if (group) u.set("group", group); if (scenario) u.set("scenario", scenario);
     const r = await fetch("/api/views?" + u), j = await r.json();
+    if (mine !== loadSeq) return;
     if (!r.ok || j.error) throw new Error(j.error || "try again");
     if (group && !j.groups.includes(group)) { group = ""; store("moneybeam-group", ""); return load(); }
     if (scenario && !j.scenarios.some((s) => s.id === scenario)) { scenario = ""; store("moneybeam-scenario", ""); return load(); }

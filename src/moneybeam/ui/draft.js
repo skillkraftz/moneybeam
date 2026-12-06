@@ -46,10 +46,14 @@
     ["everyday", "Everyday spending, added up"], ["transfer", "Transfers"], ["carried", "Not due this month, kept as planned"]];
   const KIND = { bill: "Bill", deposit: "Deposit", transfer: "Transfer" };
   const monthName = (m) => new Date(+m.slice(0, 4), +m.slice(5, 7) - 1, 1).toLocaleString("en-US", { month: "long", year: "numeric" });
-  let bg = null;
+  let bg = null, opening = false;
 
   async function open(month, onCreated) {
-    if (bg) return;
+    if (bg || opening) return; // a double click must not stack two sheets
+    opening = true;
+    try { await build(month, onCreated); } finally { opening = false; }
+  }
+  async function build(month, onCreated) {
     if (!document.getElementById("mbd-css")) document.head.append(el("style", { id: "mbd-css" }, css));
     const r = await fetch("/api/month-draft?month=" + encodeURIComponent(month)), d = await r.json();
     if (!r.ok) throw new Error(d.error || "try again");

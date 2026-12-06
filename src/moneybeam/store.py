@@ -444,6 +444,8 @@ def clean_item(o, m):
     end = o.get("end") or None
     if end:
         check_date(end, "end date")
+        if end < o["start"]:
+            raise Invalid("end date: must not be before the first date")
     cat = o.get("category") or ""
     if cat and cat not in {c["id"] for c in m["categories"]}:
         raise Invalid("category: unknown")
