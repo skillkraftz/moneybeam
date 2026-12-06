@@ -147,6 +147,8 @@ def main(argv=None):
     r = sub.add_parser("run", help="run the web page (what the service runs)")
     r.add_argument("--port", type=int, default=PORT)
     r.add_argument("--data", default=DEFAULT_PATH, help="the data file")
+    d = sub.add_parser("demo", help="the page with made-up data (for pictures); touches no real file")
+    d.add_argument("--port", type=int, required=True)
     u = sub.add_parser("ui", help="where the web page is; --tailscale makes it reachable from the phone")
     u.add_argument("--tailscale", action="store_true", help="publish on the tailnet over HTTPS (port 8444)")
     u.add_argument("--off", action="store_true", help="stop publishing on the tailnet")
@@ -170,6 +172,9 @@ def main(argv=None):
         return remove()
     elif a.cmd == "run":
         return run(a.data, a.port)
+    elif a.cmd == "demo":
+        from .demo import serve_demo
+        return serve_demo(a.port)
     elif a.cmd == "ui":
         return ui_command(a)
     elif a.cmd == "import":

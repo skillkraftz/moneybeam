@@ -19,5 +19,7 @@ Money calendar: when money lands, when bills drop, what to keep on hand
 - Data: `~/.local/share/moneybeam/money.json`, outside the repo, top-level key per area (`money` now). The user's own numbers never go in the repo; tests use made-up data and a temp HOME. `MONEYBEAM_TODAY=YYYY-MM-DD` fixes the date for the server (screenshots, tests).
 - Screenshots with made-up data: `hyperbeam lab run --dir . --collect docs/img -- uv run --with playwright python scripts/demo_shot.py docs/img` (chromium installed once with `python -m playwright install chromium`); it shoots 1920px light, 1920px dark and 400px and clicks through add/delete.
 
+- Demo and surfaces: `moneybeam demo --port N` serves made-up data (fixed date 2026-06-10, temp folder, nothing real read or written; `src/moneybeam/demo.py`); `?demo=empty` shows a brand-new file, `?demo=down` makes every API call fail. Every state of the page opens from a URL: calendar `?group=&scenario=ID&month=YYYY-MM&day=YYYY-MM-DD&zoom=-12|3|12|60&agenda=1&theme=dark&sheet=bill|deposit|transfer|entry|spent|got|tx|import|draft|scn-new|scn-rename|scn-from|scn-saveas|scn-delete&id=&confirm=1`; Views `?months=&group=&scenario=&theme=&sheet=draft&month=`. `scripts/surface_shots.py` holds the list of surfaces, shoots them at 390 and 1280 px into `docs/img/surfaces/` and prints the `[shots]` block for hyperbeam's manifest (`--toml`). See docs/decisions/2026-12-05-demo-and-surface-links.md.
+
 ## Exceptions to hyperbeam rules
 (none)

@@ -977,7 +977,28 @@ tfoot td { font-weight: 600; border-bottom: none; }
   $("gSave").addEventListener("change", () => goals({ saveTarget: Number($("gSave").value || 0) }));
   $("gSaveLabel").addEventListener("change", () => goals({ saveLabel: $("gSaveLabel").value.trim() }));
 
-  load().then(() => setStatus(S.data.items.length ? "Up to date." : "Nothing here yet. Start with + Deposit or + Bill."))
+  // ---------- links that open a state (used for pictures and bookmarks) ----------
+  // ?group=NAME &scenario=ID &month=YYYY-MM &day=YYYY-MM-DD &zoom=-12|3|12|60 &agenda=1 &theme=dark|light
+  // &sheet=bill|deposit|transfer|entry|spent|got|tx|import|draft|scn-new|scn-rename|scn-from|scn-saveas|scn-delete  (&id=ITEM or TRANSACTION, &confirm=1 = the "Yes, delete" step)
+  const Q = new URLSearchParams(location.search), q = (k) => Q.get(k) || "";
+  if (q("theme") === "dark" || q("theme") === "light") document.documentElement.setAttribute("data-theme", q("theme"));
+  if (Q.has("group")) group = q("group");
+  if (Q.has("scenario")) scenario = q("scenario");
+  if (/^\d{4}-\d{2}$/.test(q("month"))) view = q("month");
+  if (/^\d{4}-\d{2}-\d{2}$/.test(q("day"))) selDay = q("day");
+  if (q("agenda")) agendaOpen = true;
+  if ([-12, 3, 12, 60].includes(Number(q("zoom")))) zoomM = Number(q("zoom"));
+  function openFromUrl() {
+    const day = q("day") || null, id = q("id"), sh = q("sheet");
+    const tx = () => ((S.actuals || []).find((a) => a.id === id) || (S.actuals || []).find((a) => a.description.includes(id)) || {}).id;
+    const open = { bill: () => openSheet(null, day, "bill"), deposit: () => openSheet(null, day, "deposit"), transfer: () => openSheet(null, day, "transfer"), entry: () => openSheet(id),
+      spent: () => openActual(null, day, -1), got: () => openActual(null, day, 1), tx: () => openActual(tx()), import: () => $("importBtn").click(), draft: () => $("fromMonth").click(),
+      "scn-new": () => openScn("new"), "scn-rename": () => openScn("rename"), "scn-from": () => openScn("from"), "scn-saveas": () => openScn("saveas"), "scn-delete": () => $("scnDel").click() }[sh];
+    if (open) open();
+    if (q("confirm")) for (const b of ["delBtn", "aDel"]) if (!$(b).closest(".sheet-bg").hidden) $(b).click();
+  }
+
+  load().then(() => { setStatus(S.data.items.length ? "Up to date." : "Nothing here yet. Start with + Deposit or + Bill."); openFromUrl(); })
     .catch((e) => setStatus("Couldn't load your data: " + e.message, true));
 })();
 </script>

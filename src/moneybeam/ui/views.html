@@ -412,6 +412,13 @@ table.pva tr.unp td:first-child { font-style: italic; }
   $("scnSel").onchange = () => { scenario = $("scnSel").value; store("moneybeam-scenario", scenario); load().catch(fail); };
   document.querySelectorAll(".range button").forEach((b) => { b.onclick = () => { months = Number(b.dataset.m); store("moneybeam-views-months", String(months)); load().catch(fail); }; });
   let rw = innerWidth; addEventListener("resize", () => { if (V && innerWidth !== rw) { rw = innerWidth; hideTip(); render(); } });
+  // Links that open a state (pictures, bookmarks): ?months=6|12|24 &group=NAME &scenario=ID &theme=dark|light &sheet=draft (&month=YYYY-MM)
+  const Q = new URLSearchParams(location.search);
+  if (Q.get("theme") === "dark" || Q.get("theme") === "light") document.documentElement.setAttribute("data-theme", Q.get("theme"));
+  if (Q.has("group")) group = Q.get("group");
+  if (Q.has("scenario")) scenario = Q.get("scenario");
+  if ([6, 12, 24].includes(Number(Q.get("months")))) months = Number(Q.get("months"));
+  if (Q.get("sheet") === "draft") window.moneybeamDraft.months().then((ms) => window.moneybeamDraft.open(ms.includes(Q.get("month")) ? Q.get("month") : ms[0], () => location.reload())).catch(fail);
   load().catch(fail);
 })();
 </script>
