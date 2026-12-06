@@ -11,14 +11,14 @@
 .mbd .mbd-f { display: grid; gap: 4px; min-width: 0; }
 .mbd label.l { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
 .mbd input, .mbd select { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-width: 0; width: 100%; box-sizing: border-box; font: inherit; color: inherit; }
-.mbd input[type=checkbox] { width: auto; }
-.mbd .mbd-sec { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; margin-top: 4px; }
+.mbd input[type=checkbox] { width: 40px; height: 40px; margin: 0; }
+.mbd .mbd-sec { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; margin-top: 4px; }
 .mbd .mbd-row { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: grid; gap: 6px; }
 .mbd .mbd-row.off { opacity: 0.6; }
 .mbd .mbd-l1 { display: grid; grid-template-columns: auto 1fr 7.5em; gap: 8px; align-items: center; }
 .mbd .mbd-l2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5em, 1fr)); gap: 6px; }
 .mbd .mbd-why { font-size: 0.78rem; color: var(--muted); }
-.mbd .mbd-kind { font-size: 0.72rem; font-weight: 600; color: var(--muted); }
+.mbd .mbd-kind { font-size: 0.75rem; font-weight: 600; color: var(--muted); }
 .mbd .mbd-help { font-size: 0.82rem; color: var(--muted); margin: 0; }
 .mbd .mbd-err { color: var(--out); font-size: 0.85rem; }
 .mbd .mbd-act { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
@@ -68,7 +68,7 @@
         const it = r.item, row = el("div", { class: "mbd-row" + (r.checked ? "" : " off"), "data-status": status });
         const cb = el("input", { type: "checkbox", "aria-label": "Include " + it.name, ...(r.checked ? { checked: "" } : {}) });
         cb.onchange = () => { r.checked = cb.checked; row.classList.toggle("off", !r.checked); refresh(); };
-        const nmT = el("span", { class: "mbd-nm" }, it.name), amT = el("span", { class: "mbd-amtT" }, "$" + it.amount), tog = el("span", { class: "mbd-tog", "aria-hidden": "true" }, "▾");
+        const nmT = el("span", { class: "mbd-nm", title: it.name }, it.name), amT = el("span", { class: "mbd-amtT" }, "$" + it.amount), tog = el("span", { class: "mbd-tog", "aria-hidden": "true" }, "▾");
         const nm = el("input", { class: "mbd-nmIn", "aria-label": "Name", value: it.name }); nm.oninput = () => { it.name = nm.value; nmT.textContent = nm.value; };
         const am = el("input", { class: "mbd-amt", "aria-label": "Amount", type: "number", step: "0.01", min: "0", value: it.amount }); am.oninput = () => { it.amount = am.value === "" ? "" : Number(am.value); amT.textContent = "$" + am.value; };
         const rp = el("select", { "aria-label": "How often" }, ...opts(Object.entries(d.repeats), it.repeat)); rp.onchange = () => { it.repeat = rp.value; };
