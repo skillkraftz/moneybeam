@@ -21,5 +21,7 @@ Money calendar: when money lands, when bills drop, what to keep on hand
 
 - Demo and surfaces: `moneybeam demo --port N` serves made-up data (fixed date 2026-06-10, temp folder, nothing real read or written; `src/moneybeam/demo.py`); `?demo=empty` shows a brand-new file, `?demo=down` makes every API call fail. Every state of the page opens from a URL: calendar `?group=&scenario=ID&month=YYYY-MM&day=YYYY-MM-DD&zoom=-12|3|12|60&agenda=1&theme=dark&sheet=bill|deposit|transfer|entry|spent|got|tx|import|draft|scn-new|scn-rename|scn-from|scn-saveas|scn-delete&id=&confirm=1`; Views `?months=&group=&scenario=&theme=&sheet=draft&month=`. `scripts/surface_shots.py` holds the list of surfaces, shoots them at 390 and 1280 px into `docs/img/surfaces/` and prints the `[shots]` block for hyperbeam's manifest (`--toml`). See docs/decisions/2026-12-05-demo-and-surface-links.md.
 
+- Calm calendar (2026-12-05): on the phone View/Open/New scenario/Make-a-scenario sit behind an "Options" button (`?options=1` opens it); desktop has title + add buttons on one row and one toolbar row (pickers left, month nav right); every button, select and text input is at least 40 px high on both pages; labels are normal case; the Keep-on-hand explanation is behind a "?"; draft-sheet rows collapse on the phone (tap to edit); Views axis labels every 2nd/3rd month. Before/after pictures: `scripts/calm_shots.py`, `docs/img/calm/`.
+
 ## Exceptions to hyperbeam rules
 (none)

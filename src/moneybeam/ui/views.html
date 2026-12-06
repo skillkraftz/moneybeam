@@ -37,9 +37,13 @@ h2 { font-size: 1.15rem; }
 .num { font-family: var(--f-num); font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }
 .small { font-size: 0.8rem; }
-.label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+.label { font-size: 0.82rem; color: var(--muted); font-weight: 500; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; }
+/* One control height (40 px) for buttons, links that look like buttons, selects and text inputs, on every screen. */
+button, nav.top a, select, input:not([type=checkbox]):not([type=radio]):not([type=color]) { min-height: 40px; box-sizing: border-box; }
+nav.top a { display: inline-flex; align-items: center; }
+.legend button, .legend span.lg { min-height: 0; }
 button:hover { border-color: var(--accent); }
 button:disabled { opacity: 0.5; cursor: default; }
 button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
@@ -116,8 +120,6 @@ table.pva tr.unp td:first-child { font-style: italic; }
 @media (max-width: 600px) {
   .yrow { grid-template-columns: minmax(0, 1fr) 5.5em 5.5em; }
   .yrow .nm .rep { display: block; }
-  button, nav.top a, select, input:not([type=checkbox]):not([type=radio]):not([type=color]) { min-height: 40px; box-sizing: border-box; }
-  nav.top a { display: inline-flex; align-items: center; }
   .yrow .track { grid-column: 1 / -1; grid-row: 2; }
   .yrow.yhead .track { display: none; }
 }
@@ -270,7 +272,7 @@ table.pva tr.unp td:first-child { font-style: italic; }
       s.append(sv("line", { class: v === 0 ? "zero" : "grid", x1: M.l, x2: W - M.r, y1: g.y(v), y2: g.y(v) }),
         sv("text", { x: M.l - 6, y: g.y(v) + 4, "text-anchor": "end" }, (v < 0 ? "−" : "") + (Math.abs(v) >= 1000 ? Math.abs(v) / 1000 + "k" : Math.abs(v))));
     }
-    const every = Math.ceil(30 / bw);
+    const every = Math.ceil(34 / bw); // a label needs about 34 px: on a phone that is every 2nd or 3rd month
     V.months.forEach((m, i) => { if (i % every === 0) s.append(sv("text", { x: g.cx(i), y: H - 8, "text-anchor": "middle" }, mlabel(m.month) + (m.month.endsWith("-01") || i === 0 ? " " + m.month.slice(2, 4) : ""))); });
     draw(s, g);
     const now = V.months.findIndex((m) => m.kind === "now");

@@ -39,9 +39,13 @@ h2 { font-size: 1.15rem; }
 .num { font-family: var(--f-num); font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }
 .small { font-size: 0.8rem; }
-.label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+.label { font-size: 0.82rem; color: var(--muted); font-weight: 500; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; }
+/* One control height (40 px) for buttons, links that look like buttons, selects and text inputs, on every screen. */
+button, nav.top a, select, input:not([type=checkbox]):not([type=radio]):not([type=color]) { min-height: 40px; box-sizing: border-box; }
+nav.top a { display: inline-flex; align-items: center; }
+.legend button, .sortbtn, .cat input[type=text], .cat input[type=color], .helpBtn { min-height: 0; }
 button:hover { border-color: var(--accent); }
 button:disabled { opacity: 0.5; cursor: default; }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
@@ -54,13 +58,21 @@ nav.top { display: flex; gap: 6px; }
 nav.top a { text-decoration: none; color: var(--ink); border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 14px; font-weight: 500; }
 nav.top a:hover { border-color: var(--accent); }
 nav.top a[aria-current="page"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
-header.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.monthnav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.monthnav .month { font-family: var(--f-display); font-size: 1.25rem; font-weight: 700; min-width: 9.5em; text-align: center; }
+header.top { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title adds" "toolbar toolbar"; gap: 12px 16px; align-items: center; }
+header.top > .titlebox { grid-area: title; } header.top > .toolbar { grid-area: toolbar; } header.top > .adds { grid-area: adds; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.pickers select { width: 9.5em; } .pickers #scnSel { width: 13em; }
+header.top h1 { display: inline-block; margin-right: 12px; }
+header.top .status { display: inline; }
+.toolbar { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.monthnav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.optBtn { display: none; }
+.monthnav .month { font-family: var(--f-display); font-size: 1.25rem; font-weight: 700; min-width: 8em; text-align: center; }
 .status { font-size: 0.85rem; color: var(--muted); }
 .status.err { color: var(--out); }
 
-.strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px; }
+.stat { align-content: start; min-width: 0; }
+.helpBtn { border-radius: 50%; width: 20px; height: 20px; padding: 0; font-size: 0.72rem; line-height: 1; color: var(--muted); vertical-align: middle; margin-left: 4px; }
 .stat { display: grid; gap: 2px; }
 .stat .v { font-family: var(--f-num); font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 td.in, .num.in { color: var(--in); } .num.out { color: var(--out); }
@@ -107,7 +119,7 @@ td.in, .num.in { color: var(--in); } .num.out { color: var(--out); }
 .batch { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; padding: 6px 0; border-top: 1px solid var(--line); }
 .batch .what { min-width: 0; }
 .dayLinks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 6px; }
+.pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .groupPick { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
 .groupPick select { min-width: 0; max-width: 100%; }
 #scnSel { max-width: 100%; min-width: 0; }
@@ -116,7 +128,7 @@ header.top > div { min-width: 0; max-width: 100%; }
 .errCard h2 { color: var(--out); font-size: 1.05rem; }
 body.failed .errCard { display: grid; }
 body.failed .wrap > :not(nav):not(header):not(.errCard) { display: none; }
-body.failed .pickers, body.failed .monthnav, body.failed #status { display: none; }
+body.failed .pickers, body.failed .monthnav, body.failed .adds, body.failed .optBtn, body.failed #status { display: none; }
 #sheet.noacc > :not(#sheetTitle):not(#noAcc) { display: none; }
 #noAcc { display: grid; gap: 10px; }
 .sheet .actions button.danger { margin-right: auto; border-color: var(--out); }
@@ -158,12 +170,11 @@ body.failed .pickers, body.failed .monthnav, body.failed #status { display: none
 .agenda .row { display: grid; grid-template-columns: 4.2em 1fr auto; gap: 8px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .agenda .row .d { font-weight: 600; font-size: 0.85rem; }
 .agenda .items { display: grid; gap: 4px; min-width: 0; }
-@media (max-width: 720px) { .cal { display: none; } .agenda { display: block; } .mgrid { display: grid; } .selday { display: grid; } .agendaWrap { display: block; } .helpDesk { display: none; } .helpPhone { display: block; } }
-@media (max-width: 600px) {
-  button, nav.top a, select, input:not([type=checkbox]):not([type=radio]):not([type=color]) { min-height: 40px; box-sizing: border-box; }
-  nav.top a { display: inline-flex; align-items: center; }
-  .cat input[type=text], .cat input[type=color] { min-height: 0; }
-}
+@media (max-width: 900px) { .toolbar { flex-wrap: wrap; } }
+@media (max-width: 720px) { header.top { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "toolbar" "adds"; } header.top > .adds { justify-content: flex-start; } .pickers select, .pickers #scnSel { width: 100%; } .toolbar { display: grid; justify-content: stretch; } .optBtn { display: inline-flex; align-items: center; margin-top: 6px; } .pickers { display: none; flex-direction: column; align-items: stretch; margin-top: 8px; }
+  .pickers.open { display: flex; } .pickers .groupPick { display: grid; grid-template-columns: 4.5em 1fr; } .pickers .groupPick select { width: 100%; }
+  .strip #sNetStat { order: -1; }
+  .cal { display: none; } .agenda { display: block; } .mgrid { display: grid; } .selday { display: grid; } .agendaWrap { display: block; } .helpDesk { display: none; } .helpPhone { display: block; } }
 
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
 .tablewrap { overflow-x: auto; }
@@ -231,21 +242,26 @@ tfoot td { font-weight: 600; border-bottom: none; }
 <div class="wrap">
   <nav class="top" aria-label="Pages"><a href="/" aria-current="page">Calendar</a><a href="/views">Views</a></nav>
   <header class="top">
-    <div>
+    <div class="titlebox">
       <h1>Money Calendar</h1>
-      <div class="status" id="status">Loading your bills and deposits…</div>
-      <div class="pickers">
+      <span class="status" id="status">Loading your bills and deposits…</span>
+      <div><button class="optBtn" id="optBtn" aria-expanded="false" aria-controls="pickers">Options</button></div>
+    </div>
+    <div class="toolbar">
+      <div class="pickers" id="pickers">
         <label class="groupPick"><span class="label">View</span><select id="groupSel" aria-label="Show one group of accounts"><option value="">All</option></select></label>
         <label class="groupPick"><span class="label">Open</span><select id="scnSel" aria-label="Open your plan or a scenario"><option value="">My plan</option></select></label>
         <button id="newScn" title="A what-if copy of what is open, from a date you choose">New scenario</button>
         <button id="fromMonth" title="A what-if drafted from what really happened in the month on screen" disabled>Make a scenario from this month</button>
       </div>
-    </div>
     <div class="monthnav">
       <button id="prev" aria-label="Previous month">‹</button>
       <div class="month" id="monthLabel">—</div>
       <button id="next" aria-label="Next month">›</button>
       <button id="todayBtn">Today</button>
+    </div>
+    </div>
+    <div class="adds">
       <button class="primary" id="addDeposit">+ Deposit</button>
       <button class="primary" id="addBill">+ Bill</button>
       <button class="primary" id="addTransfer">+ Transfer</button>
@@ -279,10 +295,10 @@ tfoot td { font-weight: 600; border-bottom: none; }
   <section class="panel strip" aria-label="This month at a glance">
     <div class="stat"><span class="label" id="lIn">Coming in (this month)</span><span class="v in" id="sIn">—</span><span class="small muted" id="sInNote"></span></div>
     <div class="stat"><span class="label" id="lOut">Going out (this month)</span><span class="v out" id="sOut">—</span><span class="small muted" id="sOutNote"></span></div>
-    <div class="stat"><span class="label" id="lNet">Left over</span><span class="v" id="sNet">—</span><span class="small scn" id="sNetNote"></span></div>
+    <div class="stat" id="sNetStat"><span class="label" id="lNet">Left over</span><span class="v" id="sNet">—</span><span class="small scn" id="sNetNote"></span></div>
     <div class="stat" id="sEndWrap" hidden><span class="label">Total in 5 years</span><span class="v" id="sEnd">—</span><span class="small scn" id="sEndNote"></span></div>
-    <div class="stat"><span class="label">Lowest checking balance, next 12 months</span><span class="v" id="sLow">—</span><span class="small muted" id="sLowDate"></span></div>
-    <div class="stat"><span class="label">Keep on hand</span><span class="v warn" id="sKeep">—</span><span class="small muted">to never go below $0 in the next year. Counts checking accounts only: that is where bills come out; savings is left alone.</span></div>
+    <div class="stat"><span class="label">Lowest balance</span><span class="v" id="sLow">—</span><span class="small muted" id="sLowDate"></span></div>
+    <div class="stat"><span class="label">Keep on hand <button type="button" class="helpBtn" id="keepHelp" aria-label="What is keep on hand?" aria-expanded="false" aria-controls="keepWhy">?</button></span><span class="v warn" id="sKeep">—</span><span class="small muted" id="keepWhy" hidden>to never go below $0 in the next year. Counts checking accounts only: that is where bills come out; savings is left alone.</span></div>
   </section>
 
   <section class="panel" aria-label="Calendar">
@@ -569,7 +585,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
     const net = S.month.left; $("sNet").textContent = money(net, true); $("sNet").className = "v " + (net >= 0 ? "in" : "out");
     $("sInNote").textContent = S.month.transferIn ? `incl. ${money(S.month.transferIn)} transfer in` : "";
     $("sOutNote").textContent = S.month.transferOut ? `incl. ${money(S.month.transferOut)} transfer out` : "";
-    if (S.lowest) { $("sLow").textContent = money(Math.round(S.lowest.balance)); $("sLow").className = "v " + (S.lowest.balance < 0 ? "out" : ""); $("sLowDate").textContent = "on " + parse(S.lowest.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); $("sKeep").textContent = money(Math.round(S.keep)); }
+    if (S.lowest) { $("sLow").textContent = money(Math.round(S.lowest.balance)); $("sLow").className = "v " + (S.lowest.balance < 0 ? "out" : ""); $("sLowDate").textContent = "next 12 months, on " + parse(S.lowest.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); $("sKeep").textContent = money(Math.round(S.keep)); }
     else { $("sLow").textContent = "—"; $("sLowDate").textContent = "Add a checking account below"; $("sKeep").textContent = "—"; }
 
     // a month that has begun and has real transactions also shows what happened, next to the plan
@@ -577,7 +593,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
     const firstStart = S.data.items.map((i) => i.start).filter(Boolean).sort()[0]; // a month that ends before the plan's first entry has no plan
     const noPlan = !!firstStart && ymd(mEnd) < firstStart;
     $("actStrip").hidden = !showAct;
-    for (const [id, t] of [["lIn", "Coming in"], ["lOut", "Going out"], ["lNet", "Left over"]]) $(id).textContent = showAct ? "Planned: " + t.toLowerCase() : t + " (this month)";
+    for (const [id, t] of [["lIn", "Coming in"], ["lOut", "Going out"], ["lNet", "Left over"]]) $(id).textContent = showAct ? "Planned: " + t.toLowerCase() : t + " this month";
     if (showAct) {
       $("aIn").textContent = money(AM.in); $("aOut").textContent = money(AM.out); $("aNet").textContent = money(AM.left, true); $("aNet").className = "v " + (AM.left >= 0 ? "in" : "out");
       const diff = (a, p) => noPlan ? "no plan yet" : Math.abs(a - p) < 0.5 ? "same as planned" : `${money(Math.round(a - p), true)} vs planned ${money(p)}`;
@@ -984,6 +1000,8 @@ tfoot td { font-weight: 600; border-bottom: none; }
     document.body.classList.add("failed"); $("errWhy").textContent = e.message || ""; $("retryBtn").focus();
   }
   $("retryBtn").onclick = () => { document.body.classList.remove("failed"); setStatus("Loading your bills and deposits…"); start(); };
+  $("keepHelp").onclick = () => { const w = $("keepWhy"); w.hidden = !w.hidden; $("keepHelp").setAttribute("aria-expanded", String(!w.hidden)); };
+  $("optBtn").onclick = () => { const p = $("pickers"), o = p.classList.toggle("open"); $("optBtn").setAttribute("aria-expanded", String(o)); };
   $("fromMonth").onclick = () => window.moneybeamDraft.open(S.year + "-" + pad(S.monthNum), () => location.reload()).catch((e) => setStatus("Couldn't draft that month: " + e.message, true));
   $("scnSel").onchange = () => { scenario = $("scnSel").value; saveScenario(); tlData = ""; load(scenario ? "Opened the scenario." : "Showing your plan.").catch(fail); };
   let scnMode = null;
@@ -1021,7 +1039,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
 
   // ---------- links that open a state (used for pictures and bookmarks) ----------
   // ?group=NAME &scenario=ID &month=YYYY-MM &day=YYYY-MM-DD &zoom=-12|3|12|60 &agenda=1 &theme=dark|light
-  // &sheet=bill|deposit|transfer|entry|spent|got|tx|import|draft|scn-new|scn-rename|scn-from|scn-saveas|scn-delete  (&id=ITEM or TRANSACTION, &confirm=1 = the "Yes, delete" step)
+  // &options=1 (phone: Options open)  &sheet=bill|deposit|transfer|entry|spent|got|tx|import|draft|scn-new|scn-rename|scn-from|scn-saveas|scn-delete  (&id=ITEM or TRANSACTION, &confirm=1 = the "Yes, delete" step)
   const Q = new URLSearchParams(location.search), q = (k) => Q.get(k) || "";
   if (q("theme") === "dark" || q("theme") === "light") document.documentElement.setAttribute("data-theme", q("theme"));
   if (Q.has("group")) group = q("group");
@@ -1029,6 +1047,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
   if (/^\d{4}-\d{2}$/.test(q("month"))) view = q("month");
   if (/^\d{4}-\d{2}-\d{2}$/.test(q("day"))) selDay = q("day");
   if (q("agenda")) agendaOpen = true;
+  if (q("options")) $("optBtn").click(); // &options=1: the phone's Options folder open
   if ([-12, 3, 12, 60].includes(Number(q("zoom")))) zoomM = Number(q("zoom"));
   function openFromUrl() {
     const day = q("day") || null, id = q("id"), sh = q("sheet");
