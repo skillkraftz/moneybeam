@@ -98,13 +98,16 @@ def check_date(s, what):
         raise Invalid(f"{what}: not a date (YYYY-MM-DD)") from None
 
 
+MAX_MONEY = 1e12  # a trillion: far beyond any real plan, far below where float cents break
+
+
 def number(v, what):
     try:
         n = float(v)
     except (TypeError, ValueError):
         raise Invalid(f"{what}: not a number") from None
-    if n != n or n in (float("inf"), float("-inf")):
-        raise Invalid(f"{what}: not a number")
+    if n != n or abs(n) > MAX_MONEY:  # also catches inf
+        raise Invalid(f"{what}: not a number" if n != n or n in (float("inf"), float("-inf")) else f"{what}: too large")
     return n
 
 
@@ -367,14 +370,27 @@ class Store:
             if has_money(self.money()) and not replace:
                 raise Conflict("there is already data; use --replace to overwrite it")
             m = empty_money()
-            m["categories"] = [CLEAN["categories"](dict(c), m) for c in seed.get("categories", [])]
-            m["accounts"] = [CLEAN["accounts"](dict(a, order=a.get("order", i)), m)
-                             for i, a in enumerate(seed.get("accounts", []))]
-            m["items"] = [CLEAN["items"](dict(i), m) for i in seed.get("items", [])]
+            if self.path.exists() and has_money(self.money()):  # --replace: keep the old file next to it
+                shutil.copy2(self.path, self.path.with_name(
+                    self.path.name + datetime.now().strftime(".bak-%Y%m%d-%H%M%S")))
+            m["categories"] = give_ids([CLEAN["categories"](dict(c), m) for c in seed.get("categories", [])])
+            m["accounts"] = give_ids([CLEAN["accounts"](dict(a, order=a.get("order", i)), m)
+                                      for i, a in enumerate(seed.get("accounts", []))])
+            m["items"] = give_ids([CLEAN["items"](dict(i), m) for i in seed.get("items", [])])
             m["goals"].update({k: v for k, v in seed.get("goals", {}).items() if k in GOAL_KEYS or k == "savings"})
             migrate(m)
             self.save_money(m)
             return {k: len(m[k]) for k in COLLECTIONS}
+
+
+def give_ids(rows):
+    """Rows from a seed file may come without an id (the page would then crash on them): name them like upsert does,
+    and make a repeated id unique."""
+    taken = set()
+    for r in rows:
+        r["id"] = r["id"] if r.get("id") and r["id"] not in taken else slug(r.get("id") or r["name"], taken)
+        taken.add(r["id"])
+    return rows
 
 
 def new_id(prefix, taken):
@@ -433,7 +449,7 @@ def clean_account(o, m):
         raise Invalid("account: a transfer uses this account, so it cannot be SNAP")
     asof = o.get("asOf") or today().isoformat()
     check_date(asof, "account updated date")
-    out = {"name": name, "kind": kind, "balance": number(o.get("balance", 0), "balance"), "asOf": asof,
+    out = {"name": name, "kind": kind, "balance": round(number(o.get("balance", 0), "balance"), 2), "asOf": asof,
            "group": str(o.get("group") or "").strip() or DEFAULT_GROUP, "inOnly": bool(o.get("inOnly")),
            "order": int(number(o.get("order", len(m["accounts"])), "order"))}
     if o.get("id"):
@@ -447,7 +463,7 @@ def clean_item(o, m):
         raise Invalid("item: a name is needed")
     if o.get("kind") not in ITEM_KINDS:
         raise Invalid("item: kind must be deposit, bill or transfer")
-    amount = number(o.get("amount"), "amount")
+    amount = round(number(o.get("amount"), "amount"), 2)  # whole cents, so sums and the shown numbers agree
     if amount < 0 or (o["kind"] == "transfer" and amount == 0):
         raise Invalid("amount: must be positive" if o["kind"] == "transfer" else "amount: must not be negative")
     check_date(o.get("start"), "first date")
