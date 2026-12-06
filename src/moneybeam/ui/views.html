@@ -44,6 +44,7 @@ button { cursor: pointer; border: 1px solid var(--line); background: var(--panel
 button, nav.top a, select, input:not([type=checkbox]):not([type=radio]):not([type=color]) { min-height: 40px; box-sizing: border-box; }
 nav.top a { display: inline-flex; align-items: center; }
 .legend button, .legend span.lg { min-height: 0; }
+@media (max-width: 720px) { .legend button, .range button { min-height: 40px; min-width: 40px; } }
 button:hover { border-color: var(--accent); }
 button:disabled { opacity: 0.5; cursor: default; }
 button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
@@ -75,7 +76,7 @@ body.failed .pickers, body.failed .range, body.failed #status { display: none; }
 
 .chart { width: 100%; min-width: 0; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
-svg text { font-family: var(--f-num); font-size: 11px; fill: var(--muted); }
+svg text { font-family: var(--f-num); font-size: 12px; fill: var(--muted); }
 svg .grid { stroke: var(--line); stroke-width: 1; }
 svg .zero { stroke: var(--muted); stroke-width: 1; }
 svg .todayline { stroke: var(--accent); stroke-width: 1.4; stroke-dasharray: 1 4; stroke-linecap: round; }
@@ -96,7 +97,7 @@ svg .hatch { fill: url(#hatch); pointer-events: none; }
 .tablewrap { overflow-x: auto; }
 table.pva { border-collapse: collapse; font-size: 0.85rem; width: 100%; }
 table.pva th, table.pva td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
-table.pva th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+table.pva th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
 table.pva th:first-child, table.pva td:first-child { text-align: left; position: sticky; left: 0; background: var(--panel); }
 table.pva td.c { font-family: var(--f-num); font-variant-numeric: tabular-nums; cursor: default; }
 table.pva td.c.over { background: color-mix(in srgb, var(--out) var(--k, 20%), var(--panel)); color: var(--ink); }
@@ -116,7 +117,7 @@ table.pva tr.unp td:first-child { font-style: italic; }
 .yrow .bar { height: 12px; border-radius: 4px; background: var(--c); min-width: 2px; }
 .yrow .y { text-align: right; font-weight: 600; }
 .yrow .m { text-align: right; color: var(--muted); }
-.yhead { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+.yhead { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
 @media (max-width: 600px) {
   .yrow { grid-template-columns: minmax(0, 1fr) 5.5em 5.5em; }
   .yrow .nm .rep { display: block; }

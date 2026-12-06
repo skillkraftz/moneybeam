@@ -72,21 +72,21 @@ header.top .status { display: inline; }
 
 .strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px; }
 .stat { align-content: start; min-width: 0; }
-.helpBtn { border-radius: 50%; width: 20px; height: 20px; padding: 0; font-size: 0.72rem; line-height: 1; color: var(--muted); vertical-align: middle; margin-left: 4px; }
+.helpBtn { border-radius: 50%; width: 20px; height: 20px; padding: 0; font-size: 0.8rem; line-height: 1; color: var(--muted); vertical-align: middle; margin-left: 4px; }
 .stat { display: grid; gap: 2px; }
 .stat .v { font-family: var(--f-num); font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 td.in, .num.in { color: var(--in); } .num.out { color: var(--out); }
 .v.in { color: var(--in); } .v.out { color: var(--out); } .v.warn { color: var(--warn); }
 
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
-.dow { padding: 6px 8px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.dow { padding: 6px 8px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .day { min-height: 112px; padding: 6px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; cursor: pointer; min-width: 0; }
 .day.other { background: var(--other); color: var(--muted); }
 .day.today { background: var(--today); }
 .day .dn { font-size: 0.8rem; font-weight: 600; display: flex; justify-content: space-between; gap: 4px; }
-.day .bal { font-family: var(--f-num); font-size: 0.68rem; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: auto; text-align: right; }
+.day .bal { font-family: var(--f-num); font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: auto; text-align: right; }
 .day .bal.neg { color: var(--out); font-weight: 600; }
-.chip { display: flex; justify-content: space-between; gap: 4px; font-size: 0.72rem; border-radius: 5px; padding: 1px 5px; border-left: 4px solid var(--c, var(--muted)); background: color-mix(in srgb, var(--c, var(--muted)) 16%, var(--panel)); cursor: pointer; min-width: 0; }
+.chip { display: flex; justify-content: space-between; gap: 4px; font-size: 0.75rem; border-radius: 5px; padding: 1px 5px; border-left: 4px solid var(--c, var(--muted)); background: color-mix(in srgb, var(--c, var(--muted)) 16%, var(--panel)); cursor: pointer; min-width: 0; }
 .chip .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 0; }
 .chip .a { font-family: var(--f-num); font-variant-numeric: tabular-nums; white-space: nowrap; flex: 0 0 auto; }
 .chip .a.in { color: var(--in); } .chip .a.out { color: var(--out); }
@@ -173,7 +173,7 @@ body.failed .pickers, body.failed .monthnav, body.failed .adds, body.failed .opt
 .accTable select { max-width: 9em; }
 .agenda, .mgrid, .selday, .agendaWrap { display: none; }
 .mgrid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
-.mgrid .mdow { text-align: center; font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; padding: 2px 0; }
+.mgrid .mdow { text-align: center; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; padding: 2px 0; }
 .mgrid .mcell { position: relative; min-height: 52px; min-width: 0; padding: 4px 2px 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); display: flex; flex-direction: column; align-items: center; gap: 2px; font: inherit; }
 .mgrid .mcell.other { background: var(--other); color: var(--muted); }
 .mgrid .mcell.today { border: 2px solid var(--accent); padding: 3px 1px 2px; }
@@ -183,7 +183,7 @@ body.failed .pickers, body.failed .monthnav, body.failed .adds, body.failed .opt
 .mgrid .mcell .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
 .mgrid .mcell .dots i.in { background: var(--in); } .mgrid .mcell .dots i.out { background: var(--out); }
 .mgrid .mcell .dots i.x { background: transparent; border: 1.5px solid var(--muted); box-sizing: border-box; }
-.mgrid .mcell .net { font-family: var(--f-num); font-size: 0.6rem; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+.mgrid .mcell .net { font-family: var(--f-num); font-size: 0.75rem; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
 .mgrid .mcell .net.in { color: var(--in); } .mgrid .mcell .net.out { color: var(--out); }
 .mgrid .mcell.low::after { content: ""; position: absolute; top: 3px; right: 3px; width: 0; height: 0; border-top: 9px solid var(--out); border-left: 9px solid transparent; border-top-right-radius: 6px; }
 .selday { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; gap: 8px; }
@@ -199,6 +199,16 @@ body.failed .pickers, body.failed .monthnav, body.failed .adds, body.failed .opt
 .agenda .row .d { font-weight: 600; font-size: 0.85rem; }
 .agenda .items { display: grid; gap: 4px; min-width: 0; }
 @media (max-width: 900px) { .toolbar { flex-wrap: wrap; } }
+/* Phone: every tap target is at least 40 x 40 px */
+@media (max-width: 720px) {
+  .legend button, .sortbtn, .helpBtn, #prev, #next { min-height: 40px; min-width: 40px; }
+  .helpBtn { width: 40px; height: 40px; margin-left: 0; }
+  .sortbtn { padding: 0 8px; }
+  label.inline input[type=checkbox] { width: 40px; min-width: 40px; height: 40px; margin: 0; flex: none; }
+  #cats .cat input[type=color] { width: 40px; height: 40px; } #cats .cat input[type=text] { min-height: 40px; } #cats .cat button { min-width: 40px; }
+  .accTable input[type=checkbox] { width: 40px; min-width: 40px; height: 40px; margin: 0; flex: none; }
+  .agenda .chip, textarea.accName { min-height: 40px; align-items: center; }
+}
 @media (max-width: 720px) { header.top { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "toolbar" "adds"; } header.top > .adds { justify-content: flex-start; } .pickers select, .pickers #scnSel { width: 100%; } .toolbar { display: grid; justify-content: stretch; } .optBtn { display: inline-flex; align-items: center; margin-top: 6px; } .pickers { display: none; flex-direction: column; align-items: stretch; margin-top: 8px; }
   .pickers.open { display: flex; } .pickers .groupPick { display: grid; grid-template-columns: 4.5em 1fr; } .pickers .groupPick select { width: 100%; }
   .strip #sNetStat { order: -1; }
@@ -208,7 +218,7 @@ body.failed .pickers, body.failed .monthnav, body.failed .adds, body.failed .opt
 .tablewrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
 td.r, th.r { text-align: right; }
 tfoot td { font-weight: 600; border-bottom: none; }
 .bar { height: 8px; border-radius: 4px; background: var(--c, var(--muted)); min-width: 2px; }
@@ -240,7 +250,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
 .legend .dash { background: none; border-top: 2px dashed var(--c); border-radius: 0; height: 0; width: 14px; }
 .chartbox { position: relative; }
 #tlSvg { display: block; width: 100%; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
-#tlSvg text { font-family: var(--f-num); font-size: 11px; fill: var(--muted); }
+#tlSvg text { font-family: var(--f-num); font-size: 12px; fill: var(--muted); }
 #tlSvg .grid { stroke: var(--line); stroke-width: 1; }
 #tlSvg .zero { stroke: var(--out); stroke-width: 1.2; stroke-dasharray: 4 3; opacity: 0.8; }
 #tlSvg .line { fill: none; stroke-width: 1.8; stroke-linejoin: round; }
