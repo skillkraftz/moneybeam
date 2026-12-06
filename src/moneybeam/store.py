@@ -30,6 +30,15 @@ class Conflict(ValueError):
     pass
 
 
+class NotFound(Invalid):
+    """The id asked for does not exist (the page gets a 404). It is an Invalid too, so older callers still catch it."""
+
+
+def today():
+    """MONEYBEAM_TODAY (YYYY-MM-DD) fixes the date, for screenshots and tests."""
+    return date.fromisoformat(os.environ["MONEYBEAM_TODAY"]) if os.environ.get("MONEYBEAM_TODAY") else date.today()
+
+
 def empty_money():
     return {"categories": [], "accounts": [], "items": [], "scenarios": [],
             "actuals": [], "imports": [],
@@ -178,9 +187,13 @@ class Store:
             m = self.money()
             if coll == "items" and scenario:
                 sc = self.scenario_of(m, scenario)
+                if not any(r["id"] == id_ for r in sc["items"]):
+                    raise NotFound("unknown item")
                 sc["items"] = [r for r in sc["items"] if r["id"] != id_]
                 self.save_money(m)
                 return
+            if not any(r["id"] == id_ for r in m[coll]):
+                raise NotFound("unknown " + {"items": "item", "categories": "category", "accounts": "account"}[coll])
             if coll == "categories" and any(i.get("category") == id_ for i in all_items(m) + m["actuals"]):
                 raise Conflict("this category is still used by an item or a transaction")
             if coll == "accounts" and any(id_ in (i.get("account"), i.get("to")) for i in all_items(m)):
@@ -195,7 +208,7 @@ class Store:
     def scenario_of(m, sid):
         sc = find_scenario(m, sid)
         if sc is None:
-            raise Invalid("unknown scenario")
+            raise NotFound("unknown scenario")
         return sc
 
     @staticmethod
@@ -226,7 +239,7 @@ class Store:
             else:
                 src = self.scenario_of(m, copy_of)["items"] if copy_of else m["items"]
             sc = {"id": slug(name, {s["id"] for s in m["scenarios"]}), "name": name, "from": frm,
-                  "created": created or date.today().isoformat(), "items": copy.deepcopy(src)}
+                  "created": created or today().isoformat(), "items": copy.deepcopy(src)}
             m["scenarios"].append(sc)
             self.save_money(m)
             return sc
@@ -277,7 +290,7 @@ class Store:
         with self.lock:
             m = self.money()
             if not any(r["id"] == id_ for r in m["actuals"]):
-                raise Invalid("unknown transaction")
+                raise NotFound("unknown transaction")
             m["actuals"] = [r for r in m["actuals"] if r["id"] != id_]
             self.save_money(m)
 
@@ -331,7 +344,7 @@ class Store:
         with self.lock:
             m = self.money()
             if not any(b["id"] == bid for b in m["imports"]):
-                raise Invalid("unknown import")
+                raise NotFound("unknown import")
             n = len([r for r in m["actuals"] if r["source"] == bid])
             m["actuals"] = [r for r in m["actuals"] if r["source"] != bid]
             m["imports"] = [b for b in m["imports"] if b["id"] != bid]
@@ -418,7 +431,7 @@ def clean_account(o, m):
     if kind == "snap" and o.get("id") and any(i.get("kind") == "transfer" and o["id"] in (i.get("account"), i.get("to"))
                                               for i in all_items(m)):
         raise Invalid("account: a transfer uses this account, so it cannot be SNAP")
-    asof = o.get("asOf") or date.today().isoformat()
+    asof = o.get("asOf") or today().isoformat()
     check_date(asof, "account updated date")
     out = {"name": name, "kind": kind, "balance": number(o.get("balance", 0), "balance"), "asOf": asof,
            "group": str(o.get("group") or "").strip() or DEFAULT_GROUP, "inOnly": bool(o.get("inOnly")),

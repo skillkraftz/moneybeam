@@ -112,5 +112,5 @@
     document.addEventListener("keydown", esc);
     document.body.append(bg); refresh(); name.focus();
   }
-  window.moneybeamDraft = { open, months: async () => (await (await fetch("/api/month-draft")).json()).months || [] };
+  window.moneybeamDraft = { open, months: async () => { const r = await fetch("/api/month-draft"), j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || "try again"); return j.months || []; } };
 })();
