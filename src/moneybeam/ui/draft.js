@@ -22,9 +22,25 @@
 .mbd .mbd-help { font-size: 0.82rem; color: var(--muted); margin: 0; }
 .mbd .mbd-err { color: var(--out); font-size: 0.85rem; }
 .mbd .mbd-act { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.mbd .mbd-more { display: contents; }
+.mbd .mbd-nm, .mbd .mbd-amtT, .mbd .mbd-tog { display: none; }
+@media (max-width: 520px) {
+  .mbd .mbd-row { padding: 4px 8px; gap: 0; }
+  .mbd .mbd-l1 { grid-template-columns: auto minmax(0, 1fr) auto auto; min-height: 40px; cursor: pointer; }
+  .mbd .mbd-row:not(.open) .mbd-more { display: none; }
+  .mbd .mbd-nm { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .mbd .mbd-amt { width: 6.5em; }
+  .mbd .mbd-row:not(.open) .mbd-nmIn, .mbd .mbd-row:not(.open) .mbd-amt { display: none; }
+  .mbd .mbd-row.open .mbd-nm, .mbd .mbd-row.open .mbd-amtT { display: none; }
+  .mbd .mbd-amtT { display: block; text-align: right; }
+  .mbd .mbd-row.open .mbd-more { display: grid; gap: 6px; padding: 6px 0 4px; }
+  .mbd .mbd-tog { display: block; color: var(--muted); font-size: 0.8rem; }
+  .mbd .mbd-amtT { font-variant-numeric: tabular-nums; }
+}
 .mbd button { cursor: pointer; border: 1px solid var(--line); background: var(--panel); color: inherit; border-radius: 8px; padding: 6px 12px; font: inherit; }
 .mbd button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
-@media (max-width: 520px) { .mbd .mbd-top { grid-template-columns: 1fr; } .mbd .mbd-l1 { grid-template-columns: auto 1fr; } .mbd .mbd-l1 .mbd-amt { grid-column: 2; } }`;
+@media (max-width: 520px) { .mbd .mbd-top { grid-template-columns: 1fr; } }
+.mbd button, .mbd input:not([type=checkbox]), .mbd select { min-height: 40px; box-sizing: border-box; }`;
   const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (v !== undefined && v !== null) e.setAttribute(k, v); } for (const kid of kids) if (kid !== null && kid !== undefined) e.append(kid instanceof Node ? kid : String(kid)); return e; };
   const SECTIONS = [["matched", "What happened to your plan"], ["missed", "Planned, but did not happen (unchecked)"], ["recurring", "Unplanned, but it keeps coming"],
     ["everyday", "Everyday spending, added up"], ["transfer", "Transfers"], ["carried", "Not due this month, kept as planned"]];
@@ -52,15 +68,18 @@
         const it = r.item, row = el("div", { class: "mbd-row" + (r.checked ? "" : " off"), "data-status": status });
         const cb = el("input", { type: "checkbox", "aria-label": "Include " + it.name, ...(r.checked ? { checked: "" } : {}) });
         cb.onchange = () => { r.checked = cb.checked; row.classList.toggle("off", !r.checked); refresh(); };
-        const nm = el("input", { "aria-label": "Name", value: it.name }); nm.oninput = () => { it.name = nm.value; };
-        const am = el("input", { class: "mbd-amt", "aria-label": "Amount", type: "number", step: "0.01", min: "0", value: it.amount }); am.oninput = () => { it.amount = am.value === "" ? "" : Number(am.value); };
+        const nmT = el("span", { class: "mbd-nm" }, it.name), amT = el("span", { class: "mbd-amtT" }, "$" + it.amount), tog = el("span", { class: "mbd-tog", "aria-hidden": "true" }, "▾");
+        const nm = el("input", { class: "mbd-nmIn", "aria-label": "Name", value: it.name }); nm.oninput = () => { it.name = nm.value; nmT.textContent = nm.value; };
+        const am = el("input", { class: "mbd-amt", "aria-label": "Amount", type: "number", step: "0.01", min: "0", value: it.amount }); am.oninput = () => { it.amount = am.value === "" ? "" : Number(am.value); amT.textContent = "$" + am.value; };
         const rp = el("select", { "aria-label": "How often" }, ...opts(Object.entries(d.repeats), it.repeat)); rp.onchange = () => { it.repeat = rp.value; };
         const ac = el("select", { "aria-label": it.kind === "transfer" ? "From account" : "Account" }, ...opts(d.accounts.map((a) => [a.id, a.name]), it.account, "(first checking)")); ac.onchange = () => { it.account = ac.value; };
         const l2 = [rp, ac];
         if (it.kind === "transfer") { const to = el("select", { "aria-label": "To account" }, ...opts(d.accounts.map((a) => [a.id, "to " + a.name]), it.to)); to.onchange = () => { it.to = to.value; }; l2.push(to); }
         else { const ct = el("select", { "aria-label": "Category" }, ...opts(d.categories.map((c) => [c.id, c.name]), it.category, "(no category)")); ct.onchange = () => { it.category = ct.value; }; l2.push(ct); }
-        row.append(el("div", { class: "mbd-l1" }, cb, nm, am), el("div", { class: "mbd-l2" }, ...l2),
-          el("div", { class: "mbd-why" }, el("span", { class: "mbd-kind" }, KIND[it.kind] + " · "), r.x.why));
+        const l1 = el("div", { class: "mbd-l1" }, cb, nmT, nm, amT, am, tog);
+        l1.addEventListener("click", (e) => { if (e.target.closest("input, select, button")) return; row.classList.toggle("open"); }); // phone: tap the row to edit it
+        row.append(l1, el("div", { class: "mbd-more" }, el("div", { class: "mbd-l2" }, ...l2),
+          el("div", { class: "mbd-why" }, el("span", { class: "mbd-kind" }, KIND[it.kind] + " · "), r.x.why)));
         body.append(row);
       }
     }
