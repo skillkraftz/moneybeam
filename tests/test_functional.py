@@ -55,3 +55,28 @@ def test_bad_bodies_and_crashes_get_a_json_answer(store, monkeypatch):
         assert code == 500 and "disk full" in j["error"]
     finally:
         srv.shutdown()
+
+
+def test_deleting_an_unknown_id_is_a_404(store):
+    srv = serve(store, 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        for path in ("items/nope", "categories/nope", "accounts/nope", "actuals/nope", "imports/nope", "scenarios/nope"):
+            code, j = http(base, "DELETE", "/api/" + path, None)
+            assert code == 404 and "unknown" in j["error"], path
+        code, j = http(base, "DELETE", "/api/items/nope?scenario=nope", None)
+        assert code == 404
+        sid = store.scenario_create("What if", "2026-03-01", None, "2026-01-01")["id"]
+        code, j = http(base, "DELETE", f"/api/items/nope?scenario={sid}", None)
+        assert code == 404
+        store.upsert("items", item(id="rent"))
+        assert http(base, "DELETE", "/api/items/rent", None)[0] == 200
+        assert http(base, "DELETE", "/api/items/rent", None)[0] == 404  # the second delete is a miss, not "ok"
+    finally:
+        srv.shutdown()
+
+
+def test_new_account_date_follows_moneybeam_today(store, monkeypatch):
+    monkeypatch.setenv("MONEYBEAM_TODAY", "2026-06-10")
+    assert store.upsert("accounts", {"name": "Savings", "kind": "savings"})["asOf"] == "2026-06-10"

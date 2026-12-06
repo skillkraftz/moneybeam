@@ -89,3 +89,48 @@ def test_double_click_on_make_a_scenario_opens_one_sheet(site):
     page.wait_for_selector("#mbdBg")
     page.wait_for_timeout(800)
     assert page.locator("#mbdBg").count() == 1
+
+
+def test_a_failed_timeline_keeps_the_old_view_whole(site):
+    page, store = site
+    store.actual_upsert({"date": "2026-06-04", "amount": -3, "account": "chk", "description": "Gum"})  # new data, so the next load needs a new timeline
+    before = page.text_content("#monthLabel")
+    page.route("**/api/timeline*", lambda route: route.fulfill(status=500, content_type="application/json", body='{"error":"boom"}'))
+    page.click("#next")
+    page.wait_for_selector("#status.err")
+    assert page.text_content("#monthLabel") == before  # the month did not move without its chart
+
+
+def test_import_that_worked_but_could_not_reload_says_so(site, tmp_path):
+    page, store = site
+    page.click("#importBtn") if page.locator("#importBtn").count() else page.click("text=Import")
+    f = tmp_path / "a.json"
+    f.write_text('{"account":"chk","transactions":[{"date":"2026-06-03","amount":-5,"account":"chk","description":"Coffee"}]}')
+    page.set_input_files("#impFile", str(f))
+    page.route("**/api/state*", lambda route: route.fulfill(status=500, content_type="application/json", body='{"error":"down"}'))
+    page.click("#impSheet button[type=submit]")
+    page.wait_for_selector("#status.err")
+    assert "import worked (1 added)" in page.text_content("#status") and "import worked" in page.text_content("#impOut") and "Not imported" not in page.text_content("#impOut")
+    assert any(a["description"] == "Coffee" for a in store.money()["actuals"])
+
+
+def test_sure_on_remove_account_disarms(site):
+    page, _ = site
+    page.click("#accTable .cDel button")
+    assert page.text_content("#accTable .cDel button") == "Sure?"
+    page.click("body", position={"x": 5, "y": 5})
+    assert page.text_content("#accTable .cDel button") == "Remove"
+    page.click("#accTable .cDel button")
+    page.wait_for_function("document.querySelector('#accTable .cDel button').textContent === 'Remove'", timeout=6000)
+
+
+def test_a_minus_in_the_item_amount_is_refused_with_a_message(site):
+    page, store = site
+    page.click("#addBill")
+    page.fill("#fName", "Odd")
+    page.fill("#fAmount", "-30")
+    page.fill("#fDate", "2026-06-20")
+    page.evaluate("document.getElementById('sheet').dispatchEvent(new Event('submit', {cancelable: true}))")
+    assert "minus" in page.text_content("#status") and not page.is_hidden("#sheetBg")
+    assert not any(i["name"] == "Odd" for i in store.money()["items"])
+

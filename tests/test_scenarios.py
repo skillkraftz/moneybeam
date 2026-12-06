@@ -172,6 +172,6 @@ def test_api_scenario_routes(store, monkeypatch):
         assert gone["scenario"] is None
         with pytest.raises(urllib.error.HTTPError) as e:
             call("POST", "/api/items?scenario=nope", bill("x", 1))
-        assert e.value.code == 400
+        assert e.value.code == 404  # an unknown scenario is a miss, not a bad request
     finally:
         srv.shutdown()

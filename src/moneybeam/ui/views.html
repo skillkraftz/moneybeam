@@ -430,7 +430,7 @@ table.pva tr.unp td:first-child { font-style: italic; }
   }
   window.moneybeamDraft.months().then((ms) => {
     const sel = $("draftMonth"); sel.replaceChildren(...ms.map((m) => el("option", { value: m }, mlong(m)))); sel.disabled = $("draftBtn").disabled = !ms.length; sel.parentElement.hidden = $("draftBtn").hidden = !ms.length; // no month with real transactions: nothing to pick
-  }).catch(() => {});
+  }).catch((e) => setStatus("Couldn't list the months for a scenario: " + e.message, true)); // the picker stays hidden, and the page says why
   $("draftBtn").onclick = () => window.moneybeamDraft.open($("draftMonth").value, () => location.reload()).catch((e) => setStatus("Couldn't draft that month: " + e.message, true));
   // Before anything has loaded, one clear card with Retry replaces the page; after, a failed refresh is a status line.
   function fail(e) {

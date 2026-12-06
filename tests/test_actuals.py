@@ -201,6 +201,6 @@ def test_api_roundtrip(st):
         assert code == 200 and call("GET", "/api/actuals?from=2026-11-05")[1][0]["id"] == a["id"]
         assert call("DELETE", "/api/actuals/" + a["id"])[0] == 200
         assert call("DELETE", "/api/imports/" + r["batch"])[1] == {"removed": 1}
-        assert call("DELETE", "/api/imports/" + r["batch"])[0] == 400
+        assert call("DELETE", "/api/imports/" + r["batch"])[0] == 404
     finally:
         srv.shutdown()

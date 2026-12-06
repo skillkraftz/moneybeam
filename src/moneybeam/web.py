@@ -1,23 +1,16 @@
 """The web page and its JSON API, on 127.0.0.1 only (`moneybeam ui --tailscale` shares it with the phone)."""
 import hashlib
 import json
-import os
 from urllib.parse import parse_qs
-from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import __version__
 from . import draft, history, views
 from .model import REPEATS, compute, effective_items, find_scenario, timeline, total_series, ui_items, visible_actuals, group_of
-from .store import COLLECTIONS, Conflict, Invalid
+from .store import COLLECTIONS, Conflict, Invalid, NotFound, today
 
 UI = Path(__file__).parent / "ui"
-
-
-def today():
-    """MONEYBEAM_TODAY (YYYY-MM-DD) fixes the date, for screenshots and tests."""
-    return date.fromisoformat(os.environ["MONEYBEAM_TODAY"]) if os.environ.get("MONEYBEAM_TODAY") else date.today()
 
 
 def make_handler(store):
@@ -47,6 +40,8 @@ def make_handler(store):
         def guarded(self, fn):
             try:
                 self.send(200, fn())
+            except NotFound as e:
+                self.send(404, {"error": str(e)})
             except Invalid as e:
                 self.send(400, {"error": str(e)})
             except Conflict as e:

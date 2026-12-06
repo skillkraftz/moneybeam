@@ -703,7 +703,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
       const bal = el("input", { type: "number", step: "0.01", value: a.balance ?? 0, "aria-label": kindOf(a) === "credit" ? "Amount owed" : "Balance", title: kindOf(a) === "credit" ? "Amount you owe" : "", style: "width:7.5em;text-align:right", class: "num", id: "accb-" + id });
       bal.addEventListener("change", () => save("accounts", { ...cur(), balance: Number(bal.value || 0), asOf: S.today }));
       const del = el("button", { class: "danger", "aria-label": "Remove account" }, "Remove");
-      del.addEventListener("click", () => { if (del.dataset.armed) remove("accounts", id); else { del.dataset.armed = "1"; del.textContent = "Sure?"; } });
+      del.addEventListener("click", () => { if (del.dataset.armed) { disarmRemove(); remove("accounts", id); } else { disarmRemove(); del.dataset.armed = "1"; del.textContent = "Sure?"; armed = { del, t: setTimeout(disarmRemove, 4000) }; } });
       tb.append(el("tr", {}, el("td", { class: "cName" }, name), el("td", { class: "cKind" }, kind), el("td", { class: "cGroup" }, grp), el("td", { class: "cOnly" }, only), el("td", { class: "r cBal" }, bal), el("td", { class: "small muted cUpd" }, a.asOf ? parse(a.asOf).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—"), el("td", { class: "r cDel" }, del)));
     }
     if (keep) { const n = $(keep.id); if (n) { if (keep.v !== null) n.value = keep.v; n.focus(); } }
@@ -712,6 +712,11 @@ tfoot td { font-weight: 600; border-bottom: none; }
     if (S.debt) foot.push(el("tr", {}, el("td", { colspan: "4" }, "Owed on cards"), el("td", { class: "r num out" }, money(-S.debt)), el("td", { colspan: "2", class: "small muted" }, `net ${money(S.net)}`)));
     $("accTable").tFoot.replaceChildren(...foot);
   }
+
+  // The "Sure?" on an account's Remove button lasts 4 seconds, or until any other click.
+  let armed = null;
+  function disarmRemove() { if (!armed) return; clearTimeout(armed.t); delete armed.del.dataset.armed; armed.del.textContent = "Remove"; armed = null; }
+  document.addEventListener("click", (e) => { if (armed && e.target !== armed.del) disarmRemove(); }, true);
 
   function renderCats() {
     const box = $("cats"); if (box.contains(document.activeElement)) return; box.replaceChildren();
@@ -913,7 +918,8 @@ tfoot td { font-weight: 600; border-bottom: none; }
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("sheetBg").hidden) closeSheet(); });
   $("delBtn").onclick = () => { const b = $("delBtn"); if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "Yes, delete"; $("confirmText").hidden = false; return; } if (editing) remove("items", editing); closeSheet(); };
   $("sheet").addEventListener("submit", (e) => { e.preventDefault();
-    const amount = Math.abs(Number($("fAmount").value)); if (!$("fName").value.trim() || !(amount > 0) || !$("fDate").value) return;
+    const amount = Number($("fAmount").value); if (amount < 0) { setStatus("Type the amount without a minus sign: Bill or Money in above says which way it goes.", true); $("fAmount").focus(); return; } // never drop a typed minus silently
+    if (!$("fName").value.trim() || !(amount > 0) || !$("fDate").value) return;
     const doc = { kind, name: $("fName").value.trim(), amount, start: $("fDate").value, repeat: $("fRepeat").value, category: kind === "transfer" ? "" : $("fCat").value, account: $("fAcc").value, note: $("fNote").value.trim(), goal: kind === "deposit" && $("fGoal").checked };
     if (kind === "transfer") { doc.to = $("fTo").value; if (!doc.account || !doc.to || doc.account === doc.to) { setStatus("A transfer needs two different accounts: From and To.", true); return; } }
     if ($("fEnd").value) doc.end = $("fEnd").value;
@@ -1001,8 +1007,9 @@ tfoot td { font-weight: 600; border-bottom: none; }
       const r = await fetch("/api/imports?" + u, { method: "POST", headers: { "Content-Type": csv ? "text/csv" : "application/json" }, body: text });
       const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "try again");
       showImportResult($("impOut"), j); showImportResult($("importResult"), j);
-      await load(`Imported ${j.added} transactions.`);
       $("impFile").value = ""; $("impAccWrap").hidden = true;
+      try { await load(`Imported ${j.added} transactions.`); }
+      catch (e2) { const m = `The import worked (${j.added} added), but the page could not reload: ${e2.message}. Reload the page to see them.`; setStatus(m, true); $("impOut").append(el("span", { style: "color:var(--out)" }, m)); } // the sheet covers the status line, so say it there too
     } catch (err) { setStatus("Couldn't import: " + err.message, true); $("impOut").replaceChildren(el("b", { style: "color:var(--out)" }, "Not imported"), el("span", {}, err.message)); $("impOut").hidden = false; } });
 
   // ---------- the local JSON API ----------
@@ -1010,27 +1017,32 @@ tfoot td { font-weight: 600; border-bottom: none; }
   async function api(method, path, body) {
     const r = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || j.error) throw new Error(j.error || "try again");
+    if (!r.ok || j.error) throw Object.assign(new Error(j.error || "try again"), { status: r.status });
     return j;
   }
   let loadSeq = 0; // only the newest load may draw: a slow older answer must not undo a newer click
   async function load(msg) {
     const mine = ++loadSeq;
     const qs = (o) => { const u = new URLSearchParams(o); if (group) u.set("group", group); if (scenario) u.set("scenario", scenario); const t = u.toString(); return t ? "?" + t : ""; };
-    const s1 = await api("GET", "/api/state" + qs(view ? { month: view } : {})); if (mine !== loadSeq) return;
-    S = s1;
-    if (group && !S.groups.includes(group)) { group = ""; saveGroup(); const s2 = await api("GET", "/api/state" + qs(view ? { month: view } : {})); if (mine !== loadSeq) return; S = s2; } // that group is gone
-    if (scenario && !S.scenario) { scenario = ""; saveScenario(); } // that scenario is gone: the server sent the plan
-    TODAY = parse(S.today); view = S.year + "-" + pad(S.monthNum);
-    const key = S.today + group + scenario + JSON.stringify([S.data.items, S.data.accounts, S.data.scenarios, S.data.imports, S.actualsKey]); // the timeline only changes with the data, the group or the date
-    if (key !== tlData) { const t1 = await api("GET", "/api/timeline" + qs({})); if (mine !== loadSeq) return; T = t1; tlData = key; tlGen++; tlHover = null; }
+    // All or nothing: both answers are fetched into locals and only then drawn, so a failed timeline never leaves a new month beside an old chart.
+    const was = { group, scenario };
+    try {
+      let st = await api("GET", "/api/state" + qs(view ? { month: view } : {})); if (mine !== loadSeq) return;
+      if (group && !st.groups.includes(group)) { group = ""; st = await api("GET", "/api/state" + qs(view ? { month: view } : {})); if (mine !== loadSeq) return; } // that group is gone
+      if (scenario && !st.scenario) scenario = ""; // that scenario is gone: the server sent the plan
+      const key = st.today + group + scenario + JSON.stringify([st.data.items, st.data.accounts, st.data.scenarios, st.data.imports, st.actualsKey]); // the timeline only changes with the data, the group or the date
+      let t1 = null; if (key !== tlData) { t1 = await api("GET", "/api/timeline" + qs({})); if (mine !== loadSeq) return; }
+      S = st; if (group !== was.group) saveGroup(); if (scenario !== was.scenario) saveScenario();
+      TODAY = parse(S.today); view = S.year + "-" + pad(S.monthNum);
+      if (t1) { T = t1; tlData = key; tlGen++; tlHover = null; }
+    } catch (e) { group = was.group; scenario = was.scenario; throw e; } // keep the old view and its pickers; the caller shows the error
     render();
     if (msg) setStatus(msg);
   }
   function saveGroup() { try { localStorage.setItem("moneybeam-group", group); } catch (e) { /* not remembered */ } }
   const scn = (coll) => (coll === "items" && scenario ? "?scenario=" + encodeURIComponent(scenario) : ""); // item edits go to the open scenario only
   async function save(coll, data) { try { await api("POST", "/api/" + coll + scn(coll), data); await load("Saved."); return true; } catch (e) { setStatus("Couldn't save: " + e.message, true); if (drawn) render(); return false; } } // a refused edit puts the old value back on screen
-  async function remove(coll, id) { try { await api("DELETE", "/api/" + coll + "/" + encodeURIComponent(id) + scn(coll)); await load("Removed."); } catch (e) { setStatus("Couldn't remove: " + e.message, true); if (drawn) render(); } }
+  async function remove(coll, id) { try { await api("DELETE", "/api/" + coll + "/" + encodeURIComponent(id) + scn(coll)); await load("Removed."); } catch (e) { if (e.status === 404) { try { await load("That was already removed."); return; } catch (e2) { e = e2; } } setStatus("Couldn't remove: " + e.message, true); if (drawn) render(); } }
   const goals = (patch) => save("goals", { ...S.data.goals, ...patch });
 
   // ---------- controls ----------
