@@ -2,6 +2,7 @@
 Pure functions; the Store does the saving."""
 import csv
 import io
+import re
 from datetime import datetime
 
 DATE_ALIASES = ("date", "posted", "posting date", "transaction date")
@@ -16,23 +17,29 @@ class BadImport(ValueError):
     """Raised for a file that cannot be read; the store turns it into its Invalid."""
 
 
+AMOUNT_RE = re.compile(r"[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?", re.ASCII)
+
+
 def fingerprint(account, date, amount, description):
     desc = " ".join(str(description).lower().split())
     return f"{account}|{date}|{round(float(amount), 2) + 0:.2f}|{desc}"
 
 
 def parse_amount(s, what="amount"):
-    t = str(s).strip().replace("$", "").replace(",", "").replace(" ", "")
+    t = str(s).strip().replace("$", "").replace(" ", "")
     if not t:
         raise BadImport(f"{what}: empty")
     neg = t.startswith("(") and t.endswith(")")
     if neg:
         t = t[1:-1]
+    # plain digits only: "1,5" must not become 15, and float() would also take "1_000" or non-ASCII digits
+    if not AMOUNT_RE.fullmatch(t):
+        raise BadImport(f"{what}: not a number ({s!r})")
     try:
-        n = float(t)
+        n = float(t.replace(",", ""))
     except ValueError:
         raise BadImport(f"{what}: not a number ({s!r})") from None
-    if n != n or n in (float("inf"), float("-inf")):
+    if n != n or abs(n) > 1e12:
         raise BadImport(f"{what}: not a number ({s!r})")
     return -abs(n) if neg else n
 
