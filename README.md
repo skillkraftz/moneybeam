@@ -5,29 +5,29 @@ Money calendar: when money lands, when bills drop, what to keep on hand.
 A small web page on your own machine (light or dark, like your device). It shows deposits and bills month by month, projects your cash, and tells you how much to **keep on hand** so checking never goes below $0. All pictures here use made-up data.
 
 ## Phone
-<img src="https://raw.githubusercontent.com/skillkraftz/moneybeam/896ff6de3070667bd7fa84e3040244b50758a30c/docs/img/readme/phone-calendar.png" width="300" alt="phone calendar: month grid and a tapped day"> <img src="https://raw.githubusercontent.com/skillkraftz/moneybeam/896ff6de3070667bd7fa84e3040244b50758a30c/docs/img/readme/sheet-phone.png" width="300" alt="phone: the Change entry sheet">
+<img src="https://raw.githubusercontent.com/skillkraftz/moneybeam/88f967a10c70b510ea14e4cba3c1713c69995911/docs/img/readme/phone-calendar.png" width="300" alt="phone calendar: month grid and a tapped day"> <img src="https://raw.githubusercontent.com/skillkraftz/moneybeam/88f967a10c70b510ea14e4cba3c1713c69995911/docs/img/readme/sheet-phone.png" width="300" alt="phone: the Change entry sheet">
 
 Top: **Calendar | Views**, then **Options** (View, Open, New scenario, Make a scenario from this month), the month arrows and **Today**, and the add buttons (+ Deposit, + Bill, + Transfer, + Spent / + Got). Below: warnings and the summary, then the month as a grid: dots per day (green in, red out, hollow transfer), the day's net under them, today outlined, a red corner when checking is below $0. Tap a day to see its entries and balance under the grid; tap an entry to change or delete it in a sheet (right), **+ Add on this day** to add. **Show the whole month** opens the full list. If the data can't be loaded the page says "Can't read your data" with a **Retry** button; a new empty file says "Nothing here yet. Start with + Deposit or + Bill."
 
 Open it over Tailscale: `moneybeam ui --tailscale` (HTTPS port 8444, tailnet only; `moneybeam ui --off` stops it).
 
 ## Desktop
-![month calendar](https://raw.githubusercontent.com/skillkraftz/moneybeam/896ff6de3070667bd7fa84e3040244b50758a30c/docs/img/readme/desktop-calendar.png)
+![month calendar](https://raw.githubusercontent.com/skillkraftz/moneybeam/88f967a10c70b510ea14e4cba3c1713c69995911/docs/img/readme/desktop-calendar.png)
 
 Title and add buttons on one row; one toolbar row below (View and Open pickers, New scenario, Make a scenario from this month, month arrows, Today). Then warnings, the statement offer (when a statement balance differs from your transactions), the summary (actual and planned in / out / left over, lowest balance in the next 12 months, keep on hand, with a "?" that explains it), and the month with each day's projected checking balance. Below: transactions, the account timeline, goals, where this month's bills go, accounts, categories and everything that repeats. The page follows the device's light or dark setting.
 
 ## Views
-![Views page](https://raw.githubusercontent.com/skillkraftz/moneybeam/896ff6de3070667bd7fa84e3040244b50758a30c/docs/img/readme/views.png)
+![Views page](https://raw.githubusercontent.com/skillkraftz/moneybeam/88f967a10c70b510ea14e4cba3c1713c69995911/docs/img/readme/views.png)
 
 `/views` (the **Views** button next to Calendar): cash flow, spending by category, plan vs actual for past months, what each repeating bill costs per year, and groups side by side, over 6, 12 or 24 months around today. Past months come from actuals; future months are hatched.
 
 Try any of this without touching your data: `moneybeam demo --port 3199` serves made-up data (nothing real is read or written); `?demo=empty` shows a new empty file.
 
 ## The rest
-- **Scenarios**: what-if copies of the plan that take over from a date, never written into the plan. "Make a scenario from this month" builds one from a real month. ![scenario](docs/img/scenario-calendar.png)
-- **Groups**: split accounts into groups (Personal, a business) and view one at a time. ![groups](docs/img/group-calendar.png)
-- **Actuals and transactions**: real transactions from `moneybeam import-actuals FILE` or the page's Import button (JSON or CSV, see docs/actuals-format.md; undo per import). Past days show what happened and fade the plan. ![transactions](docs/img/transactions-calendar.png)
-- **Timeline**: balance per account and net worth, past year to 5 years, with a today line. ![timeline](docs/img/timeline-calendar.png)
+- **Scenarios**: what-if copies of the plan that take over from a date, never written into the plan. "Make a scenario from this month" builds one from a real month. ![scenario](https://raw.githubusercontent.com/skillkraftz/moneybeam/88f967a10c70b510ea14e4cba3c1713c69995911/docs/img/readme/scenario.png)
+- **Groups**: split accounts into groups (Personal, a business) and view one at a time. ![groups](https://raw.githubusercontent.com/skillkraftz/moneybeam/88f967a10c70b510ea14e4cba3c1713c69995911/docs/img/readme/groups.png)
+- **Actuals and transactions**: real transactions from `moneybeam import-actuals FILE` or the page's Import button (JSON or CSV, see docs/actuals-format.md; undo per import). Past days show what happened and fade the plan. ![transactions](https://raw.githubusercontent.com/skillkraftz/moneybeam/88f967a10c70b510ea14e4cba3c1713c69995911/docs/img/readme/transactions.png)
+- **Timeline**: balance per account and net worth, past year to 5 years, with a today line. ![timeline](https://raw.githubusercontent.com/skillkraftz/moneybeam/88f967a10c70b510ea14e4cba3c1713c69995911/docs/img/readme/timeline.png)
 
 ## Install and use
 - `hyperbeam moneybeam install` (or `uv run moneybeam install`) installs the `moneybeam` command and a systemd user service. Open http://127.0.0.1:3120. `moneybeam ui` prints the addresses.
