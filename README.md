@@ -5,22 +5,23 @@ Money calendar: when money lands, when bills drop, what to keep on hand.
 A small web page on your own machine (light or dark, like your device). It shows deposits and bills month by month, projects your cash, and tells you how much to **keep on hand** so checking never goes below $0. All pictures here use made-up data.
 
 ## Phone
-<img src="docs/img/phone-month-after.png" width="300" alt="phone month grid"> <img src="docs/img/phone-month-after-tapped.png" width="300" alt="phone, a tapped day">
+<img src="docs/img/readme/phone-calendar.png" width="300" alt="phone calendar: month grid and a tapped day"> <img src="docs/img/readme/sheet-phone.png" width="300" alt="phone: the Change entry sheet">
 
-The month is a grid: dots per day (green in, red out, hollow transfer), the day's net under them, today outlined, a red corner when checking is below $0. Tap a day to see its entries and balance under the grid, tap an entry to edit it, **+ Add on this day** to add. **Show the whole month** opens the full list.
+Top: **Calendar | Views**, then **Options** (View, Open, New scenario, Make a scenario from this month), the month arrows and **Today**, and the add buttons (+ Deposit, + Bill, + Transfer, + Spent / + Got). Below: warnings and the summary, then the month as a grid: dots per day (green in, red out, hollow transfer), the day's net under them, today outlined, a red corner when checking is below $0. Tap a day to see its entries and balance under the grid; tap an entry to change or delete it in a sheet (right), **+ Add on this day** to add. **Show the whole month** opens the full list. If the data can't be loaded the page says so and offers Try again; a new empty file shows a short "add your first deposit or bill" start.
 
 Open it over Tailscale: `moneybeam ui --tailscale` (HTTPS port 8444, tailnet only; `moneybeam ui --off` stops it).
 
 ## Desktop
-![month calendar, light](docs/img/calendar-top.png)
-![month calendar, dark](docs/img/calendar-dark-top.png)
+![month calendar](docs/img/readme/desktop-calendar.png)
 
-Summary on top (planned and actual in / out / left over, lowest balance in the next 12 months, keep on hand), then the month with each day's projected checking balance. Below: transactions, the account timeline, goals, where this month's bills go, accounts, categories and everything that repeats.
+Title and add buttons on one row; one toolbar row below (View and Open pickers, New scenario, Make a scenario from this month, month arrows, Today). Then warnings, the statement offer (when a statement balance differs from your transactions), the summary (actual and planned in / out / left over, lowest balance in the next 12 months, keep on hand, with a "?" that explains it), and the month with each day's projected checking balance. Below: transactions, the account timeline, goals, where this month's bills go, accounts, categories and everything that repeats. The page follows the device's light or dark setting.
 
 ## Views
-![Views page](docs/img/views.png)
+![Views page](docs/img/readme/views.png)
 
-`/views` (the Views button): cash flow, spending by category, plan vs actual for past months, what each repeating bill costs per year, and groups side by side, over 6, 12 or 24 months around today.
+`/views` (the **Views** button next to Calendar): cash flow, spending by category, plan vs actual for past months, what each repeating bill costs per year, and groups side by side, over 6, 12 or 24 months around today. Past months come from actuals; future months are hatched.
+
+Try any of this without touching your data: `moneybeam demo --port 3199` serves made-up data (nothing real is read or written); `?demo=empty` shows a new empty file.
 
 ## The rest
 - **Scenarios**: what-if copies of the plan that take over from a date, never written into the plan. "Make a scenario from this month" builds one from a real month. ![scenario](docs/img/scenario-calendar.png)
@@ -30,7 +31,7 @@ Summary on top (planned and actual in / out / left over, lowest balance in the n
 
 ## Install and use
 - `hyperbeam moneybeam install` (or `uv run moneybeam install`) installs the `moneybeam` command and a systemd user service. Open http://127.0.0.1:3120. `moneybeam ui` prints the addresses.
-- Add with + Deposit, + Bill, + Transfer or a tap on a day. Repeats: once, every week, every 2 weeks, monthly, every 3 or 6 months, yearly, with an optional end date. A monthly repeat on the 31st lands on the last day of shorter months.
+- Add with + Deposit, + Bill, + Transfer or **+ Add on this day**. Repeats: once, every week, every 2 weeks, monthly, every 3 or 6 months, yearly, with an optional end date. A monthly repeat on the 31st lands on the last day of shorter months.
 - `moneybeam import FILE` loads a JSON file with `categories`, `accounts`, `items`, `goals`; it refuses if there is data already (`--replace` overwrites the money part).
 - `moneybeam update`, `version`, `help`, `remove` (removes the service). Tests: `hyperbeam moneybeam test` (runs in the lab).
 
