@@ -36,7 +36,10 @@ def make_handler(store):
 
         def body(self):
             n = int(self.headers.get("Content-Length") or 0)
-            return json.loads(self.rfile.read(n) or b"{}")
+            b = json.loads(self.rfile.read(n) or b"{}")
+            if not isinstance(b, dict):
+                raise ValueError("the body must be a JSON object")
+            return b
 
         def raw(self):
             return self.rfile.read(int(self.headers.get("Content-Length") or 0))
@@ -50,6 +53,8 @@ def make_handler(store):
                 self.send(409, {"error": str(e)})
             except (ValueError, KeyError, TypeError) as e:
                 self.send(400, {"error": f"bad request: {e}"})
+            except Exception as e:  # e.g. the disk is full: answer, so the page shows a message instead of hanging
+                self.send(500, {"error": f"the server could not do that: {e}"})
 
         def do_GET(self):
             path, _, query = self.path.partition("?")

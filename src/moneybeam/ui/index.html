@@ -685,27 +685,28 @@ tfoot td { font-weight: 600; border-bottom: none; }
   }
 
   function renderAccounts() {
-    const tb = $("accTable").tBodies[0]; tb.replaceChildren();
+    const tb = $("accTable").tBodies[0], act = document.activeElement, keep = tb.contains(act) && act.id ? { id: act.id, v: act.type === "checkbox" ? null : act.value } : null; tb.replaceChildren(); // a reload must not take the field you moved on to
     const entries = accounts();
     if (!entries.length) tb.append(el("tr", {}, el("td", { colspan: "7", class: "muted" }, "No accounts yet. Add your checking account so the balances can be projected.")));
     for (const a of entries) {
-      const id = a.id;
+      const id = a.id, cur = () => S.data.accounts.find((x) => x.id === id) || a; // the newest saved row, so one edit never undoes the one before
       const name = el("textarea", { rows: "1", class: "accName", "aria-label": "Account name", id: "accn-" + id }); name.value = a.name || ""; // a textarea so a long name wraps to two lines
       const fit = () => { name.style.height = "auto"; name.style.height = name.scrollHeight + 2 + "px"; };
       name.addEventListener("input", fit); name.addEventListener("focus", fit); name.addEventListener("blur", fit); name.title = name.value; name.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); name.blur(); } }); setTimeout(fit, 0);
-      name.addEventListener("change", () => save("accounts", { ...a, name: name.value.replace(/\s+/g, " ").trim() || "Account" }));
+      name.addEventListener("change", () => save("accounts", { ...cur(), name: name.value.replace(/\s+/g, " ").trim() || "Account" }));
       const kind = el("select", { "aria-label": "Kind", id: "acck-" + id }, ...Object.entries(KIND_LABEL).map(([k, l]) => el("option", { value: k }, l)));
-      kind.value = kindOf(a); kind.addEventListener("change", () => save("accounts", { ...a, kind: kind.value }));
+      kind.value = kindOf(a); kind.addEventListener("change", () => save("accounts", { ...cur(), kind: kind.value }));
       const grp = el("input", { type: "text", value: groupOf(a), list: "groupList", "aria-label": "Group", style: "width:8em", id: "accg-" + id });
-      grp.addEventListener("change", () => save("accounts", { ...a, group: grp.value.trim() || "Personal" }));
+      grp.addEventListener("change", () => save("accounts", { ...cur(), group: grp.value.trim() || "Personal" }));
       const only = el("input", { type: "checkbox", "aria-label": "Only money in", id: "acco-" + id }); only.checked = !!a.inOnly;
-      only.addEventListener("change", () => save("accounts", { ...a, inOnly: only.checked }));
+      only.addEventListener("change", () => save("accounts", { ...cur(), inOnly: only.checked }));
       const bal = el("input", { type: "number", step: "0.01", value: a.balance ?? 0, "aria-label": kindOf(a) === "credit" ? "Amount owed" : "Balance", title: kindOf(a) === "credit" ? "Amount you owe" : "", style: "width:7.5em;text-align:right", class: "num", id: "accb-" + id });
-      bal.addEventListener("change", () => save("accounts", { ...a, balance: Number(bal.value || 0), asOf: S.today }));
+      bal.addEventListener("change", () => save("accounts", { ...cur(), balance: Number(bal.value || 0), asOf: S.today }));
       const del = el("button", { class: "danger", "aria-label": "Remove account" }, "Remove");
       del.addEventListener("click", () => { if (del.dataset.armed) remove("accounts", id); else { del.dataset.armed = "1"; del.textContent = "Sure?"; } });
       tb.append(el("tr", {}, el("td", { class: "cName" }, name), el("td", { class: "cKind" }, kind), el("td", { class: "cGroup" }, grp), el("td", { class: "cOnly" }, only), el("td", { class: "r cBal" }, bal), el("td", { class: "small muted cUpd" }, a.asOf ? parse(a.asOf).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—"), el("td", { class: "r cDel" }, del)));
     }
+    if (keep) { const n = $(keep.id); if (n) { if (keep.v !== null) n.value = keep.v; n.focus(); } }
     $("groupList").replaceChildren(...S.groups.map((g) => el("option", { value: g })));
     const foot = [el("tr", {}, el("td", { colspan: "4" }, (group ? group + ": " : "") + "checking + savings"), el("td", { class: "r num" }, money(S.cash)), el("td", { colspan: "2", class: "small muted" }, S.snap ? `plus ${money(S.snap)} SNAP` : ""))];
     if (S.debt) foot.push(el("tr", {}, el("td", { colspan: "4" }, "Owed on cards"), el("td", { class: "r num out" }, money(-S.debt)), el("td", { colspan: "2", class: "small muted" }, `net ${money(S.net)}`)));
@@ -717,11 +718,11 @@ tfoot td { font-weight: 600; border-bottom: none; }
     const entries = [...S.data.categories].sort((a, b) => String(a.name).localeCompare(b.name));
     if (!entries.length) box.append(el("span", { class: "muted small" }, "No categories yet."));
     for (const c of entries) {
-      const id = c.id;
+      const id = c.id, cur = () => S.data.categories.find((x) => x.id === id) || c;
       const col = el("input", { type: "color", value: safeColor(c.color).slice(0, 7), "aria-label": `Color for ${c.name}`, id: "catc-" + id });
-      col.addEventListener("change", () => save("categories", { ...c, color: col.value }));
+      col.addEventListener("change", () => save("categories", { ...cur(), color: col.value }));
       const nm = el("input", { type: "text", value: c.name || "", "aria-label": "Category name", id: "catn-" + id });
-      nm.addEventListener("change", () => save("categories", { ...c, name: nm.value.trim() || "Category" }));
+      nm.addEventListener("change", () => save("categories", { ...cur(), name: nm.value.trim() || "Category" }));
       const used = S.data.items.some((it) => it.category === id);
       const del = el("button", { class: "danger", "aria-label": "Remove category", title: used ? "In use: move its entries first" : "Remove" }, "×"); if (used) del.disabled = true;
       del.addEventListener("click", () => remove("categories", id));
@@ -917,7 +918,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
     if (kind === "transfer") { doc.to = $("fTo").value; if (!doc.account || !doc.to || doc.account === doc.to) { setStatus("A transfer needs two different accounts: From and To.", true); return; } }
     if ($("fEnd").value) doc.end = $("fEnd").value;
     if (editing) doc.id = editing;
-    save("items", doc); closeSheet(); });
+    save("items", doc).then((ok) => { if (ok) closeSheet(); }); }); // a refused save keeps the sheet open, so nothing typed is lost
 
   // ---------- transactions (what really happened) ----------
   let txSort = { by: "date", dir: -1 };
@@ -1012,25 +1013,28 @@ tfoot td { font-weight: 600; border-bottom: none; }
     if (!r.ok || j.error) throw new Error(j.error || "try again");
     return j;
   }
+  let loadSeq = 0; // only the newest load may draw: a slow older answer must not undo a newer click
   async function load(msg) {
+    const mine = ++loadSeq;
     const qs = (o) => { const u = new URLSearchParams(o); if (group) u.set("group", group); if (scenario) u.set("scenario", scenario); const t = u.toString(); return t ? "?" + t : ""; };
-    S = await api("GET", "/api/state" + qs(view ? { month: view } : {}));
-    if (group && !S.groups.includes(group)) { group = ""; saveGroup(); S = await api("GET", "/api/state" + qs(view ? { month: view } : {})); } // that group is gone
+    const s1 = await api("GET", "/api/state" + qs(view ? { month: view } : {})); if (mine !== loadSeq) return;
+    S = s1;
+    if (group && !S.groups.includes(group)) { group = ""; saveGroup(); const s2 = await api("GET", "/api/state" + qs(view ? { month: view } : {})); if (mine !== loadSeq) return; S = s2; } // that group is gone
     if (scenario && !S.scenario) { scenario = ""; saveScenario(); } // that scenario is gone: the server sent the plan
     TODAY = parse(S.today); view = S.year + "-" + pad(S.monthNum);
     const key = S.today + group + scenario + JSON.stringify([S.data.items, S.data.accounts, S.data.scenarios, S.data.imports, S.actualsKey]); // the timeline only changes with the data, the group or the date
-    if (key !== tlData) { T = await api("GET", "/api/timeline" + qs({})); tlData = key; tlGen++; tlHover = null; }
+    if (key !== tlData) { const t1 = await api("GET", "/api/timeline" + qs({})); if (mine !== loadSeq) return; T = t1; tlData = key; tlGen++; tlHover = null; }
     render();
     if (msg) setStatus(msg);
   }
   function saveGroup() { try { localStorage.setItem("moneybeam-group", group); } catch (e) { /* not remembered */ } }
   const scn = (coll) => (coll === "items" && scenario ? "?scenario=" + encodeURIComponent(scenario) : ""); // item edits go to the open scenario only
-  async function save(coll, data) { try { await api("POST", "/api/" + coll + scn(coll), data); await load("Saved."); } catch (e) { setStatus("Couldn't save: " + e.message, true); } }
-  async function remove(coll, id) { try { await api("DELETE", "/api/" + coll + "/" + encodeURIComponent(id) + scn(coll)); await load("Removed."); } catch (e) { setStatus("Couldn't remove: " + e.message, true); } }
+  async function save(coll, data) { try { await api("POST", "/api/" + coll + scn(coll), data); await load("Saved."); return true; } catch (e) { setStatus("Couldn't save: " + e.message, true); if (drawn) render(); return false; } } // a refused edit puts the old value back on screen
+  async function remove(coll, id) { try { await api("DELETE", "/api/" + coll + "/" + encodeURIComponent(id) + scn(coll)); await load("Removed."); } catch (e) { setStatus("Couldn't remove: " + e.message, true); if (drawn) render(); } }
   const goals = (patch) => save("goals", { ...S.data.goals, ...patch });
 
   // ---------- controls ----------
-  const shift = (n) => { const [y, m] = view.split("-").map(Number); view = ymd(new Date(y, m - 1 + n, 1)).slice(0, 7); load().catch((e) => setStatus("Couldn't load your data: " + e.message, true)); };
+  const shift = (n) => { if (!view) return; /* view moves at once, so two quick clicks go two months */ const [y, m] = view.split("-").map(Number); view = ymd(new Date(y, m - 1 + n, 1)).slice(0, 7); load().catch((e) => setStatus("Couldn't load your data: " + e.message, true)); };
   $("prev").onclick = () => shift(-1); $("next").onclick = () => shift(1);
   $("todayBtn").onclick = () => { view = null; load().catch((e) => setStatus("Couldn't load your data: " + e.message, true)); };
   $("addDeposit").onclick = () => openSheet(null, null, "deposit");
