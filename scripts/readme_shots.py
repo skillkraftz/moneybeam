@@ -1,4 +1,4 @@
-"""The four README pictures, from `moneybeam demo` (made-up data). Run in the lab:
+"""The README pictures, from `moneybeam demo` (made-up data). Run in the lab:
   hyperbeam lab run --dir . --why "readme shots" --collect docs/img/readme -- uv run --with playwright python scripts/readme_shots.py docs/img/readme"""
 import os
 import socket
@@ -9,11 +9,15 @@ from pathlib import Path
 
 PHONE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "is_mobile": True, "has_touch": True}
 DESKTOP = {"viewport": {"width": 1280, "height": 900}}
-# (file, size, path, full page?)
-SHOTS = [("phone-calendar", PHONE, "/?day=2026-06-24", False),
-         ("desktop-calendar", DESKTOP, "/", False),
-         ("views", DESKTOP, "/views", False),
-         ("sheet-phone", PHONE, "/?sheet=entry&id=pay", False)]
+# (file, size, path, element to scroll to)
+SHOTS = [("phone-calendar", PHONE, "/?day=2026-06-24", "mgrid"),
+         ("desktop-calendar", DESKTOP, "/", None),
+         ("views", DESKTOP, "/views", None),
+         ("sheet-phone", PHONE, "/?sheet=entry&id=pay", None),
+         ("scenario", DESKTOP, "/?scenario=rent-up-no-streaming&month=2026-07", None),
+         ("groups", DESKTOP, "/?group=Business%20A", None),
+         ("transactions", DESKTOP, "/?day=2026-06-05", "txPanel"),
+         ("timeline", DESKTOP, "/?zoom=-12", "tlBox")]
 
 
 def main():
@@ -33,15 +37,15 @@ def main():
         from playwright.sync_api import sync_playwright
         with sync_playwright() as pw:
             br = pw.chromium.launch()
-            for name, kw, path, full in SHOTS:
+            for name, kw, path, target in SHOTS:
                 ctx = br.new_context(**kw)
                 page = ctx.new_page()
                 page.goto(f"http://127.0.0.1:{port}{path}", wait_until="load")
                 page.wait_for_timeout(1000)
-                if name == "phone-calendar":  # the grid and the tapped day, not the top of the page
-                    page.evaluate("document.getElementById('mgrid').scrollIntoView()")
+                if target:  # the part the README talks about, not the top of the page
+                    page.evaluate(f"document.getElementById('{target}').closest('section').scrollIntoView()")
                     page.wait_for_timeout(300)
-                page.screenshot(path=str(out / f"{name}.png"), full_page=full)
+                page.screenshot(path=str(out / f"{name}.png"))
                 ctx.close()
             br.close()
     finally:

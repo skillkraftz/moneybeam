@@ -51,9 +51,6 @@ def test_demo_server_modes(tmp_path, monkeypatch):
     assert code == 200 and json.loads(body)["data"]["items"]
     code, body = get("/api/state", base + "/?demo=empty")
     assert code == 200 and not json.loads(body)["data"]["items"]
-    try:
-        get("/api/state", base + "/?demo=down")
-        assert False, "should fail"
-    except urllib.error.HTTPError as e:
-        assert e.code == 500
+    code, body = get("/api/state", base + "/?demo=down")
+    assert code == 200 and "error" in json.loads(body)
     srv.server_close()

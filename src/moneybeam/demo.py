@@ -132,7 +132,9 @@ def serve_demo(port):
         def go(self):
             local.mode = mode_of(self)
             if local.mode == "down" and self.path.startswith("/api/"):
-                return self.send(500, {"error": "the data file can't be read (demo: down)"})
+                # 200 with an error body: a real 5xx makes the browser log a console error, which is
+                # noise for a demo of the page's own "can't load" state (the page checks `error`)
+                return self.send(200, {"error": "the data file can't be read (demo: down)"})
             return getattr(base, name)(self)
         return go
 

@@ -24,10 +24,10 @@ Title and add buttons on one row; one toolbar row below (View and Open pickers, 
 Try any of this without touching your data: `moneybeam demo --port 3199` serves made-up data (nothing real is read or written); `?demo=empty` shows a new empty file.
 
 ## The rest
-- **Scenarios**: what-if copies of the plan that take over from a date, never written into the plan. "Make a scenario from this month" builds one from a real month. ![scenario](docs/img/scenario-calendar.png)
-- **Groups**: split accounts into groups (Personal, a business) and view one at a time. ![groups](docs/img/group-calendar.png)
-- **Actuals and transactions**: real transactions from `moneybeam import-actuals FILE` or the page's Import button (JSON or CSV, see docs/actuals-format.md; undo per import). Past days show what happened and fade the plan. ![transactions](docs/img/transactions-calendar.png)
-- **Timeline**: balance per account and net worth, past year to 5 years, with a today line. ![timeline](docs/img/timeline-calendar.png)
+- **Scenarios**: what-if copies of the plan that take over from a date, never written into the plan. "Make a scenario from this month" builds one from a real month. ![scenario](docs/img/readme/scenario.png)
+- **Groups**: split accounts into groups (Personal, a business) and view one at a time. ![groups](docs/img/readme/groups.png)
+- **Actuals and transactions**: real transactions from `moneybeam import-actuals FILE` or the page's Import button (JSON or CSV, see docs/actuals-format.md; undo per import). Past days show what happened and fade the plan. ![transactions](docs/img/readme/transactions.png)
+- **Timeline**: balance per account and net worth, past year to 5 years, with a today line. ![timeline](docs/img/readme/timeline.png)
 
 ## Install and use
 - `hyperbeam moneybeam install` (or `uv run moneybeam install`) installs the `moneybeam` command and a systemd user service. Open http://127.0.0.1:3120. `moneybeam ui` prints the addresses.
