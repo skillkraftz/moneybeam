@@ -5,6 +5,14 @@
     const a = Math.abs(Math.round(n)), s = a >= 10000 ? Math.round(a / 1000) + "k" : a >= 1000 ? (Math.round(a / 100) / 10).toString().replace(/\.0$/, "") + "k" : String(a);
     return (n < 0 ? "−" : n > 0 ? "+" : "") + "$" + s;
   }
+  // What a grid cell shows: no "$" (the day's list under the grid has full amounts), at most 5 characters
+  // ("−1.8k", "+13k", "−1.2M"), so it fits a 360px phone's cell at 12px.
+  function cellAmount(n) {
+    const a = Math.abs(Math.round(n));
+    const s = a >= 999500 ? (Math.round(a / 1e5) / 10).toString().replace(/\.0$/, "") + "M"
+      : a >= 10000 ? Math.round(a / 1000) + "k" : a >= 1000 ? (Math.round(a / 100) / 10).toString().replace(/\.0$/, "") + "k" : String(a);
+    return (n < 0 ? "−" : n > 0 ? "+" : "") + s;
+  }
   // entries: [{amount, transfer}] for one day (what really happened on a past day, else the plan). balance: end-of-day
   // checking balance or undefined. Returns what one grid cell shows: money in, money out, net, dots, low-balance mark.
   function daySummary(entries, balance) {
@@ -23,6 +31,6 @@
     if (todayKey && todayKey.slice(0, 7) === monthKey) return todayKey;
     return monthKey + "-01";
   }
-  const api = { compact, daySummary, pickDay };
+  const api = { compact, cellAmount, daySummary, pickDay };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else window.moneybeamDayGrid = api;
 })();

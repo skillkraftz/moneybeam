@@ -183,7 +183,7 @@ body.failed .pickers, body.failed .monthnav, body.failed .adds, body.failed .opt
 .mgrid .mcell .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
 .mgrid .mcell .dots i.in { background: var(--in); } .mgrid .mcell .dots i.out { background: var(--out); }
 .mgrid .mcell .dots i.x { background: transparent; border: 1.5px solid var(--muted); box-sizing: border-box; }
-.mgrid .mcell .net { font-family: var(--f-num); font-size: 0.75rem; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+.mgrid .mcell .net { font-family: var(--f-num); font-size: 0.75rem; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.04em; white-space: nowrap; color: var(--muted); }
 .mgrid .mcell .net.in { color: var(--in); } .mgrid .mcell .net.out { color: var(--out); }
 .mgrid .mcell.low::after { content: ""; position: absolute; top: 3px; right: 3px; width: 0; height: 0; border-top: 9px solid var(--out); border-left: 9px solid transparent; border-top-right-radius: 6px; }
 .selday { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; gap: 8px; }
@@ -583,7 +583,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
       const showNet = sum.net !== 0;
       const cls = "mcell" + (d.getMonth() !== m ? " other" : "") + (+d === +TODAY ? " today" : "") + (k === selDay ? " sel" : "") + (sum.low ? " low" : "");
       g.append(el("button", { type: "button", class: cls, "data-day": k, "aria-pressed": String(k === selDay), "aria-label": `${d.toDateString()}${sum.count ? ", " + sum.count + " entries, net " + money(sum.net, true) : ""}${sum.low ? ", balance below zero" : ""}`, onclick: () => { selDay = k; renderPhoneGrid(m, dayEvents, hasBal, gridStart, gridEnd); } },
-        el("span", { class: "n" }, d.getDate()), dots, showNet ? el("span", { class: "net " + (sum.net > 0 ? "in" : sum.net < 0 ? "out" : "") }, DG.compact(sum.net)) : null));
+        el("span", { class: "n" }, d.getDate()), dots, showNet ? el("span", { class: "net " + (sum.net > 0 ? "in" : sum.net < 0 ? "out" : "") }, DG.cellAmount(sum.net)) : null));
     }
     const k = selDay, d = parse(k), v = S.balances[k], sd = $("selday"), list = dayChips(k, dayEvents(k));
     sd.replaceChildren(el("div", { class: "sdhead" }, el("b", {}, d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })),

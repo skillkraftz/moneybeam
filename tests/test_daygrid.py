@@ -49,3 +49,12 @@ def test_selected_day_follows_the_month():
     assert run('g.pickDay("2026-06-17","2026-06","2026-06-10")') == "2026-06-17"
     assert run('g.pickDay(null,"2026-06","2026-06-10")') == "2026-06-10"
     assert run('g.pickDay("2026-07-02","2026-06","2026-06-10")') == "2026-06-10"
+
+
+def test_cell_amount_is_at_most_five_characters_without_dollar_sign():
+    cases = [(-1800, "−1.8k"), (-12500, "−13k"), (94400, "+94k"), (99900, "+100k"), (-85, "−85"), (1500, "+1.5k"), (0, "0"),
+             (-1250000, "−1.3M"), (-999999, "−1M"), (-9999, "−10k"), (-999, "−999")]
+    for n, want in cases:
+        got = run(f"g.cellAmount({n})")
+        assert got == want, (n, got)
+        assert len(got) <= 5
