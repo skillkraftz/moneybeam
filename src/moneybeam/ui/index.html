@@ -32,7 +32,7 @@ body { margin: 0; font-size: 14px; }
 body { background: var(--bg); color: var(--ink); font-family: var(--f-body); line-height: 1.45; }
 .wrap { max-width: 1180px; margin: 0 auto; padding-block: 20px 48px;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
-  display: grid; gap: 20px; }
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 h1, h2 { font-family: var(--f-display); margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
 h1 { font-size: 1.7rem; }
 h2 { font-size: 1.15rem; }
@@ -108,7 +108,19 @@ td.in, .num.in { color: var(--in); } .num.out { color: var(--out); }
 .batch .what { min-width: 0; }
 .dayLinks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 6px; }
-.groupPick { display: inline-flex; align-items: center; gap: 8px; }
+.groupPick { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.groupPick select { min-width: 0; max-width: 100%; }
+#scnSel { max-width: 100%; min-width: 0; }
+header.top > div { min-width: 0; max-width: 100%; }
+.errCard { display: none; border-color: var(--out); gap: 10px; justify-items: start; }
+.errCard h2 { color: var(--out); font-size: 1.05rem; }
+body.failed .errCard { display: grid; }
+body.failed .wrap > :not(nav):not(header):not(.errCard) { display: none; }
+body.failed .pickers, body.failed .monthnav, body.failed #status { display: none; }
+#sheet.noacc > :not(#sheetTitle):not(#noAcc) { display: none; }
+#noAcc { display: grid; gap: 10px; }
+.sheet .actions button.danger { margin-right: auto; border-color: var(--out); }
+.accTable textarea.accName { width: 100%; min-width: 11em; resize: none; overflow: hidden; display: block; box-sizing: border-box; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; color: inherit; line-height: 1.3; }
 .scnBanner { background: var(--scn-bg); border: 1px solid var(--scn); border-left-width: 6px; border-radius: 12px; padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .scnBanner .msg { min-width: 0; }
 .scnBanner .msg b { color: var(--scn); }
@@ -241,6 +253,12 @@ tfoot td { font-weight: 600; border-bottom: none; }
     </div>
   </header>
 
+  <section class="panel errCard" id="errCard" aria-label="Problem" role="alert">
+    <h2>Can't read your data. Try again.</h2>
+    <div class="small muted" id="errWhy"></div>
+    <button class="primary" id="retryBtn">Retry</button>
+  </section>
+
   <section class="scnBanner" id="scnBanner" aria-label="Scenario" hidden>
     <div class="msg" id="scnMsg"></div>
     <div class="btns">
@@ -329,8 +347,8 @@ tfoot td { font-weight: 600; border-bottom: none; }
 
     <section class="panel" aria-label="Accounts">
       <div class="inline" style="justify-content:space-between"><h2>Accounts</h2><button id="addAccount">+ Account</button></div>
-      <div class="tablewrap"><table id="accTable" class="accTable"><thead><tr><th>Account</th><th>Kind</th><th>Group</th><th title="Warn if a bill or transfer takes money out">Only in</th><th class="r">Balance</th><th>Updated</th><th></th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
-      <p class="small muted" style="margin:6px 0 0">Type a balance to update it; the date updates too. Projections start from these balances. For a credit card, type the amount you owe. "Only in" is a warning flag for accounts like a down payment: money going out of one shows up at the top, it is never blocked.<datalist id="groupList"></datalist></p>
+      <div class="tablewrap"><table id="accTable" class="accTable"><thead><tr><th>Account</th><th>Kind</th><th>Group</th><th title="Warn if a bill or transfer takes money out">In only</th><th class="r">Balance</th><th>Updated</th><th></th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+      <p class="small muted" style="margin:6px 0 0">Type a balance to update it; the date updates too. Projections start from these balances. For a credit card, type the amount you owe. "In only" is a warning flag for accounts like a down payment: money going out of one shows up at the top, it is never blocked.<datalist id="groupList"></datalist></p>
     </section>
     <section class="panel" aria-label="Categories">
       <div class="inline" style="justify-content:space-between"><h2>Categories</h2><button id="addCat">+ Category</button></div>
@@ -357,6 +375,10 @@ tfoot td { font-weight: 600; border-bottom: none; }
 <div class="sheet-bg" id="sheetBg" hidden>
   <form class="sheet" id="sheet" autocomplete="off">
     <h2 id="sheetTitle">Add</h2>
+    <div id="noAcc" hidden>
+      <p style="margin:0">Add an account first. Entries need an account to come out of or go into.</p>
+      <div class="actions"><button type="button" id="noAccCancel">Cancel</button><button type="button" class="primary" id="noAccAdd">Add an account</button></div>
+    </div>
     <div class="dayLinks small" id="happenedLinks">Already happened? <button type="button" id="lnSpent">+ Spent</button><button type="button" id="lnGot">+ Got</button></div>
     <div class="seg" role="group" aria-label="Kind">
       <button type="button" id="kDeposit" aria-pressed="false">Deposit</button>
@@ -552,14 +574,20 @@ tfoot td { font-weight: 600; border-bottom: none; }
 
     // a month that has begun and has real transactions also shows what happened, next to the plan
     const AM = S.actualMonth, showAct = !!(AM && AM.count > 0 && new Date(S.year, S.monthNum - 1, 1) <= TODAY);
+    const firstStart = S.data.items.map((i) => i.start).filter(Boolean).sort()[0]; // a month that ends before the plan's first entry has no plan
+    const noPlan = !!firstStart && ymd(mEnd) < firstStart;
     $("actStrip").hidden = !showAct;
     for (const [id, t] of [["lIn", "Coming in"], ["lOut", "Going out"], ["lNet", "Left over"]]) $(id).textContent = showAct ? "Planned: " + t.toLowerCase() : t + " (this month)";
     if (showAct) {
       $("aIn").textContent = money(AM.in); $("aOut").textContent = money(AM.out); $("aNet").textContent = money(AM.left, true); $("aNet").className = "v " + (AM.left >= 0 ? "in" : "out");
-      const diff = (a, p) => Math.abs(a - p) < 0.5 ? "same as planned" : `${money(Math.round(a - p), true)} vs planned ${money(p)}`;
+      const diff = (a, p) => noPlan ? "no plan yet" : Math.abs(a - p) < 0.5 ? "same as planned" : `${money(Math.round(a - p), true)} vs planned ${money(p)}`;
       $("aInNote").textContent = (AM.transferIn ? `incl. ${money(AM.transferIn)} transfer in · ` : "") + diff(AM.in, S.month.in);
       $("aOutNote").textContent = (AM.transferOut ? `incl. ${money(AM.transferOut)} transfer out · ` : "") + diff(AM.out, S.month.out);
       $("aNetNote").textContent = diff(AM.left, S.month.left);
+    }
+    if (noPlan) { // say so once instead of "Planned: coming in $0"
+      for (const id of ["sIn", "sOut", "sNet"]) { $(id).textContent = "—"; $(id).className = "v"; }
+      $("sInNote").textContent = "No plan yet for this month"; $("sOutNote").textContent = ""; $("sNetNote").textContent = "";
     }
     $("thPlan").textContent = showAct ? "Planned" : "Amount"; $("thAct").hidden = !showAct;
     const tb = $("catTable").tBodies[0]; tb.replaceChildren(); const cs = cats();
@@ -567,13 +595,15 @@ tfoot td { font-weight: 600; border-bottom: none; }
     for (const r of S.month.where) rowsC.set(keyOf(r), { r, plan: r.total, real: 0 });
     if (showAct) for (const r of AM.where) { const o = rowsC.get(keyOf(r)) || { r, plan: 0, real: 0 }; o.real = r.total; rowsC.set(keyOf(r), o); }
     const sorted = [...rowsC.values()].sort((a, b) => Math.max(b.plan, b.real) - Math.max(a.plan, a.real)); const max = sorted.length ? Math.max(sorted[0].plan, sorted[0].real) || 1 : 1;
-    if (!sorted.length) tb.append(el("tr", {}, el("td", { colspan: showAct ? "4" : "3", class: "muted" }, "No bills this month.")));
+    if (!sorted.length) tb.append(el("tr", {}, el("td", { colspan: showAct ? "4" : "3", class: "muted" }, noPlan ? "No plan yet for this month." : "No bills this month.")));
     for (const { r, plan: v, real } of sorted) { const c = r.transfer ? { name: r.label || "Transfer", color: "#8a96a3" } : cs[r.category] || { name: "Uncategorized", color: "#8a96a3" }, col = safeColor(c.color);
       const bars = showAct ? el("div", { class: "barpair" }, el("div", { class: "bar planned", title: "Planned", style: `--c:${col};width:${(v / max * 100).toFixed(1)}%` }), el("div", { class: "bar real", title: "Happened", style: `--c:${col};width:${(real / max * 100).toFixed(1)}%` })) : el("div", { class: "bar", style: `--c:${col};width:${(v / max * 100).toFixed(1)}%` });
       tb.append(el("tr", {}, el("td", {}, el("span", { class: "swatch", style: `--c:${col}` }), c.name), el("td", { class: "r num" }, money(v)), showAct ? el("td", { class: "r num" }, money(real)) : null, el("td", {}, bars))); }
 
     renderTx(); renderAnchor(); renderScenario(); renderGroups(); renderWarnings(); renderGoals(); renderAccounts(); renderCats(); renderItems(); renderTimeline();
+    drawn = true;
   }
+  let drawn = false;
 
   // "Set Checking to $X as of DATE (from the statement)": one click, never automatic
   function renderAnchor() {
@@ -604,8 +634,10 @@ tfoot td { font-weight: 600; border-bottom: none; }
     if (!entries.length) tb.append(el("tr", {}, el("td", { colspan: "7", class: "muted" }, "No accounts yet. Add your checking account so the balances can be projected.")));
     for (const a of entries) {
       const id = a.id;
-      const name = el("input", { type: "text", value: a.name || "", "aria-label": "Account name", style: "width:100%", id: "accn-" + id });
-      name.addEventListener("change", () => save("accounts", { ...a, name: name.value.trim() || "Account" }));
+      const name = el("textarea", { rows: "1", class: "accName", "aria-label": "Account name", id: "accn-" + id }); name.value = a.name || ""; // a textarea so a long name wraps to two lines
+      const fit = () => { name.style.height = "auto"; name.style.height = name.scrollHeight + 2 + "px"; };
+      name.addEventListener("input", fit); name.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); name.blur(); } }); setTimeout(fit, 0);
+      name.addEventListener("change", () => save("accounts", { ...a, name: name.value.replace(/\s+/g, " ").trim() || "Account" }));
       const kind = el("select", { "aria-label": "Kind", id: "acck-" + id }, ...Object.entries(KIND_LABEL).map(([k, l]) => el("option", { value: k }, l)));
       kind.value = kindOf(a); kind.addEventListener("change", () => save("accounts", { ...a, kind: kind.value }));
       const grp = el("input", { type: "text", value: groupOf(a), list: "groupList", "aria-label": "Group", style: "width:8em", id: "accg-" + id });
@@ -655,6 +687,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
     const sel = $("scnSel"), sc = S.scenario;
     sel.replaceChildren(el("option", { value: "" }, "My plan"), ...S.data.scenarios.map((x) => el("option", { value: x.id }, x.name))); sel.value = sc ? sc.id : "";
     $("scnBanner").hidden = !sc; $("sEndWrap").hidden = !sc; $("sNetNote").textContent = "";
+    const dl = $("scnDel"); if (dl.dataset.armed && dl.dataset.armed !== (sc ? sc.id : "")) { delete dl.dataset.armed; dl.textContent = "Delete"; }
     document.title = sc ? "Money Calendar · " + sc.name : "Money Calendar";
     if (!sc) return;
     $("scnMsg").replaceChildren("Scenario: ", el("b", {}, sc.name), `, from ${longDate(sc.from)}. Changes here don't touch your plan.`);
@@ -801,6 +834,9 @@ tfoot td { font-weight: 600; border-bottom: none; }
     editing = id; const it = id ? items()[id] : null;
     if (it && it.past) { setStatus("That entry is from your plan, from before this scenario starts. Change it in My plan.", true); return; }
     $("sheetTitle").textContent = it ? "Change entry" : "Add entry";
+    const noAcc = !it && !accounts().length; // nothing can be saved without an account: say so, and offer to add one
+    $("sheet").classList.toggle("noacc", noAcc); $("noAcc").hidden = !noAcc;
+    if (noAcc) { $("sheetBg").hidden = false; setTimeout(() => $("noAccAdd").focus(), 0); return; }
     setKind(it ? it.kind : (presetKind || "bill"));
     $("fName").value = it?.name || ""; $("fAmount").value = it?.amount ?? ""; $("fDate").value = it?.start || dateKey || S.today;
     $("fRepeat").value = it?.repeat || (id ? "once" : "monthly"); $("fEnd").value = it?.end || ""; $("fNote").value = it?.note || ""; $("fGoal").checked = !!it?.goal;
@@ -811,7 +847,8 @@ tfoot td { font-weight: 600; border-bottom: none; }
   }
   function closeSheet() { $("sheetBg").hidden = true; editing = null; }
   $("kDeposit").onclick = () => setKind("deposit"); $("kBill").onclick = () => setKind("bill"); $("kTransfer").onclick = () => setKind("transfer");
-  $("cancelBtn").onclick = closeSheet;
+  $("cancelBtn").onclick = closeSheet; $("noAccCancel").onclick = closeSheet;
+  $("noAccAdd").onclick = async () => { closeSheet(); await save("accounts", { name: "Checking", kind: "checking", group: group || "Personal", balance: 0, asOf: S.today, order: 0 }); const t = $("accTable"); t.scrollIntoView({ block: "center" }); const n = t.querySelector("textarea"); if (n) { n.focus(); n.select(); } };
   $("sheetBg").addEventListener("click", (e) => { if (e.target === $("sheetBg")) closeSheet(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("sheetBg").hidden) closeSheet(); });
   $("delBtn").onclick = () => { const b = $("delBtn"); if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "Yes, delete"; $("confirmText").hidden = false; return; } if (editing) remove("items", editing); closeSheet(); };
@@ -857,7 +894,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
   let editingAct = null, actDir = -1;
   function setDir(d) { actDir = d; $("aSpent").setAttribute("aria-pressed", String(d < 0)); $("aGot").setAttribute("aria-pressed", String(d > 0)); }
   function openActual(id, dateKey, dir) {
-    if (!S) return; editingAct = id || null;
+    if (!S) return; if (!accounts().length) return openSheet(null, dateKey); editingAct = id || null;
     const a = id ? (S.actuals || []).find((x) => x.id === id) : null; if (id && !a) return;
     $("actTitle").textContent = a ? "Change transaction" : "Record what happened";
     setDir(a ? (a.amount > 0 ? 1 : -1) : (dir || -1));
@@ -941,7 +978,12 @@ tfoot td { font-weight: 600; border-bottom: none; }
   $("addBill").onclick = () => openSheet(null, null, "bill");
   $("addTransfer").onclick = () => openSheet(null, null, "transfer");
   $("groupSel").onchange = () => { group = $("groupSel").value; saveGroup(); load(group ? "Showing " + group + "." : "Showing everything.").catch((e) => setStatus("Couldn't load your data: " + e.message, true)); };
-  const fail = (e) => setStatus("Couldn't load your data: " + e.message, true);
+  // With nothing loaded yet, one clear card with Retry replaces the page; once data is on screen a failed refresh is just a status line.
+  function fail(e) {
+    if (S && drawn) return setStatus("Couldn't load your data: " + e.message, true);
+    document.body.classList.add("failed"); $("errWhy").textContent = e.message || ""; $("retryBtn").focus();
+  }
+  $("retryBtn").onclick = () => { document.body.classList.remove("failed"); setStatus("Loading your bills and deposits…"); start(); };
   $("fromMonth").onclick = () => window.moneybeamDraft.open(S.year + "-" + pad(S.monthNum), () => location.reload()).catch((e) => setStatus("Couldn't draft that month: " + e.message, true));
   $("scnSel").onchange = () => { scenario = $("scnSel").value; saveScenario(); tlData = ""; load(scenario ? "Opened the scenario." : "Showing your plan.").catch(fail); };
   let scnMode = null;
@@ -968,7 +1010,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
       else await api("POST", "/api/scenarios/" + encodeURIComponent(id), scnMode === "rename" ? { name } : { from });
       saveScenario(); closeScn(); tlData = ""; await load("Saved.");
     } catch (err) { setStatus("Couldn't save: " + err.message, true); } });
-  $("scnDel").onclick = () => { const b = $("scnDel"); if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "Sure? Delete it"; setTimeout(() => { b.textContent = "Delete"; delete b.dataset.armed; }, 3000); return; }
+  $("scnDel").onclick = () => { const b = $("scnDel"); if (!b.dataset.armed) { b.dataset.armed = S.scenario.id; b.textContent = "Sure? Delete it"; return; } // stays armed until the person acts (renderScenario disarms it when another scenario opens)
     delete b.dataset.armed; b.textContent = "Delete"; const id = S.scenario.id;
     api("DELETE", "/api/scenarios/" + encodeURIComponent(id)).then(() => { scenario = ""; saveScenario(); tlData = ""; return load("Scenario deleted. Showing your plan."); }).catch((err) => setStatus("Couldn't delete: " + err.message, true)); };
   $("addAccount").onclick = () => S && save("accounts", { name: "New account", kind: "checking", group: group || "Personal", balance: 0, asOf: S.today, order: S.data.accounts.length });
@@ -998,8 +1040,8 @@ tfoot td { font-weight: 600; border-bottom: none; }
     if (q("confirm")) for (const b of ["delBtn", "aDel"]) if (!$(b).closest(".sheet-bg").hidden) $(b).click();
   }
 
-  load().then(() => { setStatus(S.data.items.length ? "Up to date." : "Nothing here yet. Start with + Deposit or + Bill."); openFromUrl(); })
-    .catch((e) => setStatus("Couldn't load your data: " + e.message, true));
+  const start = () => load().then(() => { setStatus(S.data.items.length ? "Up to date." : "Nothing here yet. Start with + Deposit or + Bill."); openFromUrl(); }).catch(fail);
+  start();
 })();
 </script>
 </body>

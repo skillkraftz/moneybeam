@@ -30,7 +30,7 @@ body { margin: 0; font-size: 14px; }
 body { background: var(--bg); color: var(--ink); font-family: var(--f-body); line-height: 1.45; }
 .wrap { max-width: 1180px; margin: 0 auto; padding-block: 20px 48px;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
-  display: grid; gap: 20px; }
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 h1, h2 { font-family: var(--f-display); margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
 h1 { font-size: 1.7rem; }
 h2 { font-size: 1.15rem; }
@@ -55,7 +55,16 @@ nav.top a:hover { border-color: var(--accent); }
 nav.top a[aria-current="page"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 header.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 6px; }
-.groupPick { display: inline-flex; align-items: center; gap: 8px; }
+.groupPick { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.groupPick select, #scnSel { min-width: 0; max-width: 100%; }
+header.top > div { min-width: 0; max-width: 100%; }
+.errCard { display: none; border-color: var(--out); justify-items: start; }
+.errCard h2 { color: var(--out); font-size: 1.05rem; }
+body.failed .errCard { display: grid; }
+body.failed .wrap > :not(nav):not(header):not(.errCard) { display: none; }
+body.failed .pickers, body.failed .range, body.failed #status { display: none; }
+.panel.nothing > :not(h2):not(.keep) { display: none; }
+.panel.nothing .empty { padding: 4px 0; text-align: left; }
 .range { display: inline-flex; gap: 6px; align-items: center; }
 .scnNote { background: var(--scn-bg); border: 1px solid var(--scn); border-left-width: 6px; border-radius: 12px; padding: 10px 16px; }
 .scnNote b { color: var(--scn); }
@@ -139,33 +148,38 @@ table.pva tr.unp td:first-child { font-style: italic; }
       <button data-m="6" aria-pressed="false">6</button><button data-m="12" aria-pressed="true">12</button><button data-m="24" aria-pressed="false">24</button>
     </div>
   </header>
+  <section class="panel errCard" id="errCard" aria-label="Problem" role="alert">
+    <h2>Can't read your data. Try again.</h2>
+    <div class="small muted" id="errWhy"></div>
+    <button id="retryBtn" aria-pressed="true">Retry</button>
+  </section>
   <section class="scnNote" id="scnNote" hidden></section>
 
   <section class="panel" aria-label="Cash flow by month">
     <h2>Cash flow by month</h2>
     <div class="small muted">Money in and out of the accounts in view, and what was left (the line). Moves between your own accounts are left out. Hatched months are still to come.</div>
     <div class="legend"><span class="lg"><i class="swatch" style="--c:var(--in)"></i>In</span><span class="lg"><i class="swatch" style="--c:var(--out)"></i>Out</span><span class="lg"><i class="swatch hat" style="--c:var(--muted)"></i>Planned, not yet happened</span></div>
-    <div class="chart" id="cfChart"></div>
+    <div class="chart keep" id="cfChart"></div>
   </section>
 
   <section class="panel" aria-label="Spending by category">
     <h2>Spending by category</h2>
     <div class="small muted">Click a category to look at it alone; click it again to see them all.</div>
     <div class="legend" id="catLegend"></div>
-    <div class="chart" id="catChart"></div>
+    <div class="chart keep" id="catChart"></div>
   </section>
 
   <section class="panel" aria-label="Plan vs actual">
     <h2>Plan vs actual</h2>
     <div class="small muted">Past months: what you really spent minus what the plan said. Hover a cell for the transactions behind it.</div>
     <div class="key"><span><i style="background:color-mix(in srgb, var(--out) 40%, var(--panel))"></i>Over budget</span><span><i style="background:var(--other)"></i>About right</span><span><i style="background:color-mix(in srgb, var(--in) 40%, var(--panel))"></i>Under budget</span></div>
-    <div class="tablewrap" id="pvaBox"></div>
+    <div class="tablewrap keep" id="pvaBox"></div>
   </section>
 
   <section class="panel" aria-label="What the plan costs per year">
     <h2>What the plan costs per year</h2>
     <div id="yTotal"></div>
-    <div class="ycost" id="yList"></div>
+    <div class="ycost keep" id="yList"></div>
   </section>
 
   <section class="panel" id="grpPanel" aria-label="Groups side by side" hidden>
@@ -284,8 +298,13 @@ table.pva tr.unp td:first-child { font-style: italic; }
     if (g.bw > 14) vals.forEach((v, i) => v != null && s.append(sv("circle", { cx: g.cx(i), cy: g.y(v), r: 3, style: `fill:var(--panel);stroke:${color};stroke-width:2` })));
   }
 
+  const NOTHING = () => el("div", { class: "empty" }, "Nothing yet");
+  /** An empty panel is just its heading and one line. */
+  function nothing(box, on) { box.closest(".panel").classList.toggle("nothing", on); if (on) box.replaceChildren(NOTHING()); return on; }
+
   // ---------- 1. cash flow ----------
   function drawCash() {
+    if (nothing($("cfChart"), !V.months.some((m) => m.data && (m.in || m.out)))) return;
     const vals = V.months.flatMap((m) => (m.data ? [m.in, m.out, m.net] : [0]));
     frame($("cfChart"), innerWidth < 600 ? 260 : 320, vals, (s, g) => {
       const bar = Math.max(2, Math.min(26, g.bw * 0.32));
@@ -311,6 +330,7 @@ table.pva tr.unp td:first-child { font-style: italic; }
   }
   function drawCats() {
     const order = catOrder();
+    if (nothing($("catChart"), !order.length)) { $("catLegend").replaceChildren(); return; }
     if (iso && !order.includes(iso)) iso = null;
     const shown = iso ? [iso] : order;
     const legend = $("catLegend");
@@ -319,7 +339,6 @@ table.pva tr.unp td:first-child { font-style: italic; }
       b.onclick = () => { iso = iso === c ? null : c; drawCats(); };
       return b;
     }));
-    if (!order.length) { $("catChart").replaceChildren(el("div", { class: "empty" }, "No spending in these months.")); return; }
     const totals = V.months.map((m) => shown.reduce((a, c) => a + (m.cats[c] || 0), 0));
     frame($("catChart"), innerWidth < 600 ? 280 : 340, [0, ...totals], (s, g) => {
       const bar = Math.max(3, Math.min(48, g.bw * 0.7));
@@ -342,7 +361,7 @@ table.pva tr.unp td:first-child { font-style: italic; }
   // ---------- 3. plan vs actual ----------
   function drawPva() {
     const p = V.planVsActual, box = $("pvaBox");
-    if (!p.rows.length) { box.replaceChildren(el("div", { class: "empty" }, "No past month has real transactions yet. Import a statement or add what you spent to see how the plan did.")); return; }
+    if (nothing(box, !p.rows.length)) return;
     const head = el("tr", {}, el("th", {}, "Category"), ...p.months.map((m) => el("th", {}, mlabel(m) + (m.endsWith("-01") ? " " + m.slice(2, 4) : ""))));
     const rows = p.rows.map((r) => el("tr", { class: r.category === UNPLANNED ? "unp" : "" },
       el("td", {}, el("i", { class: "swatch", style: `--c:${r.category === UNPLANNED ? "var(--warn)" : catColor(r.category)}` }), " " + catName(r.category)),
@@ -361,10 +380,11 @@ table.pva tr.unp td:first-child { font-style: italic; }
   // ---------- 4. yearly cost ----------
   function drawYearly() {
     const y = V.yearly;
+    if (nothing($("yList"), !y.rows.length)) return;
     $("yTotal").replaceChildren(el("span", { class: "big" }, money(y.total)), el("span", { class: "muted" }, ` a year, ${money(y.perMonth)} a month, for ${y.rows.length} repeating bill${y.rows.length === 1 ? "" : "s"}`));
     const max = Math.max(1, ...y.rows.map((r) => r.yearly));
     $("yList").replaceChildren(
-      ...(y.rows.length ? [el("div", { class: "yrow yhead" }, el("span", {}, "Bill"), el("span", { class: "track" }), el("span", { style: "text-align:right" }, "Per year"), el("span", { style: "text-align:right" }, "Per month"))] : [el("div", { class: "empty" }, "No repeating bills in this view.")]),
+      el("div", { class: "yrow yhead" }, el("span", {}, "Bill"), el("span", { class: "track" }), el("span", { style: "text-align:right" }, "Per year"), el("span", { style: "text-align:right" }, "Per month")),
       ...y.rows.map((r) => el("div", { class: "yrow" },
         el("span", { class: "nm", title: r.name }, r.name + " ", el("span", { class: "muted small rep" }, REPEAT[r.repeat] || "")),
         el("div", { class: "track" }, el("div", { class: "bar", style: `--c:${catColor(r.category)};width:${Math.max(0.5, r.yearly / max * 100)}%` })),
@@ -394,7 +414,7 @@ table.pva tr.unp td:first-child { font-style: italic; }
     if (!r.ok) throw new Error(j.error || "try again");
     if (group && !j.groups.includes(group)) { group = ""; store("moneybeam-group", ""); return load(); }
     if (scenario && !j.scenarios.some((s) => s.id === scenario)) { scenario = ""; store("moneybeam-scenario", ""); return load(); }
-    V = j;
+    V = j; document.body.classList.remove("failed");
     $("groupSel").replaceChildren(el("option", { value: "" }, "All"), ...V.groups.map((g) => el("option", { value: g }, g))); $("groupSel").value = group;
     $("scnSel").replaceChildren(el("option", { value: "" }, "My plan"), ...V.scenarios.map((s) => el("option", { value: s.id }, s.name))); $("scnSel").value = scenario;
     const sc = V.scenarios.find((s) => s.id === scenario);
@@ -404,10 +424,15 @@ table.pva tr.unp td:first-child { font-style: italic; }
     render();
   }
   window.moneybeamDraft.months().then((ms) => {
-    const sel = $("draftMonth"); sel.replaceChildren(...ms.map((m) => el("option", { value: m }, mlong(m)))); sel.disabled = $("draftBtn").disabled = !ms.length;
+    const sel = $("draftMonth"); sel.replaceChildren(...ms.map((m) => el("option", { value: m }, mlong(m)))); sel.disabled = $("draftBtn").disabled = !ms.length; sel.parentElement.hidden = $("draftBtn").hidden = !ms.length; // no month with real transactions: nothing to pick
   }).catch(() => {});
   $("draftBtn").onclick = () => window.moneybeamDraft.open($("draftMonth").value, () => location.reload()).catch((e) => setStatus("Couldn't draft that month: " + e.message, true));
-  const fail = (e) => setStatus("Couldn't load: " + e.message, true);
+  // Before anything has loaded, one clear card with Retry replaces the page; after, a failed refresh is a status line.
+  function fail(e) {
+    if (V) return setStatus("Couldn't load: " + e.message, true);
+    document.body.classList.add("failed"); $("errWhy").textContent = e.message || ""; $("retryBtn").focus();
+  }
+  $("retryBtn").onclick = () => { document.body.classList.remove("failed"); setStatus("Loading…"); load().catch(fail); };
   $("groupSel").onchange = () => { group = $("groupSel").value; store("moneybeam-group", group); load().catch(fail); };
   $("scnSel").onchange = () => { scenario = $("scnSel").value; store("moneybeam-scenario", scenario); load().catch(fail); };
   document.querySelectorAll(".range button").forEach((b) => { b.onclick = () => { months = Number(b.dataset.m); store("moneybeam-views-months", String(months)); load().catch(fail); }; });
