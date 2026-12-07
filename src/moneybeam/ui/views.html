@@ -54,7 +54,7 @@ select { background: var(--bg); border: 1px solid var(--line); border-radius: 8p
 .status { font-size: 0.85rem; color: var(--muted); }
 .status.err { color: var(--out); }
 
-nav.top { display: flex; gap: 6px; }
+nav.top { display: flex; flex-wrap: wrap; gap: 6px; }
 nav.top a { text-decoration: none; color: var(--ink); border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 14px; font-weight: 500; }
 nav.top a:hover { border-color: var(--accent); }
 nav.top a[aria-current="page"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
@@ -134,7 +134,7 @@ table.pva tr.unp td:first-child { font-style: italic; }
 </head>
 <body>
 <div class="wrap">
-  <nav class="top" aria-label="Pages"><a href="/">Calendar</a><a href="/views" aria-current="page">Views</a></nav>
+  <nav class="top" aria-label="Pages"><a href="/">Calendar</a><a href="/views" aria-current="page">Views</a><a href="/spend">Where the money goes</a></nav>
   <header class="top">
     <div>
       <h1>Views</h1>
