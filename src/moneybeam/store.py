@@ -305,7 +305,7 @@ class Store:
         with self.lock:
             m = self.money()
             try:
-                acct, batch, rows, unknown, zero = prepare(m, payload, account, source, file)
+                acct, batch, rows, unknown, zero, warnings = prepare(m, payload, account, source, file)
             except BadImport as e:
                 raise Invalid(str(e)) from None
             have = {}
@@ -319,7 +319,7 @@ class Store:
                 else:
                     add.append(r)
             res = {"account": acct, "total": len(rows), "added": len(add), "skipped": skipped, "zeroSkipped": zero,
-                   "unknownCategories": unknown, "dryRun": bool(dry_run), "batch": None}
+                   "unknownCategories": unknown, "warnings": warnings, "dryRun": bool(dry_run), "batch": None}
             # nothing new: a batch is still recorded when it carries a statement end (covered-through and the
             # re-anchor offer follow it); a count-0 batch has no rows to undo
             if dry_run or (not add and not batch.get("statementEnd")):
@@ -339,9 +339,9 @@ class Store:
             res["batch"] = bid
             return res
 
-    def import_csv(self, text, account, source=None, file=None, dry_run=False, now=None):
+    def import_csv(self, text, account, source=None, file=None, dry_run=False, now=None, date_order=None):
         try:
-            payload = parse_csv(text)
+            payload = parse_csv(text, date_order)
         except BadImport as e:
             raise Invalid(str(e)) from None
         return self.import_actuals(payload, account=account, source=source, file=file, dry_run=dry_run, now=now)
