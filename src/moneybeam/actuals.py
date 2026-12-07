@@ -105,7 +105,7 @@ def find_by_id_or_name(rows, ref):
 
 def prepare(m, payload, account=None, source=None, file=None):
     """Check one import against the file's accounts and categories. Returns (account id, batch fields, rows, unknown
-    categories); rows carry their fp. Nothing is saved. Any bad row refuses the whole import."""
+    categories, count of zero-amount rows skipped); rows carry their fp. Nothing is saved. Any bad row refuses the whole import."""
     if not isinstance(payload, dict):
         raise BadImport("the import must be a JSON object with an account and a list of transactions")
     acct = find_by_id_or_name(m["accounts"], account or payload.get("account"))
@@ -114,7 +114,7 @@ def prepare(m, payload, account=None, source=None, file=None):
     txs = payload.get("transactions")
     if not isinstance(txs, list):
         raise BadImport("transactions: a list is needed")
-    rows, unknown = [], {}
+    rows, unknown, zero = [], {}, 0
     for n, t in enumerate(txs, start=1):
         if not isinstance(t, dict):
             raise BadImport(f"transaction {n}: not an object")
@@ -123,6 +123,9 @@ def prepare(m, payload, account=None, source=None, file=None):
             amount = round(parse_amount(t.get("amount"), "amount"), 2)
         except BadImport as e:
             raise BadImport(f"transaction {n}: {e}") from None
+        if amount == 0:  # like manual entry: a zero row is not a transaction; skipped and counted
+            zero += 1
+            continue
         desc = " ".join(str(t.get("description") or "").split())
         cat = ""
         ref = str(t.get("category") or "").strip()
@@ -140,4 +143,4 @@ def prepare(m, payload, account=None, source=None, file=None):
         batch["statementEnd"] = parse_date(payload["statementEnd"])
     if payload.get("endBalance") not in (None, ""):
         batch["endBalance"] = parse_amount(payload["endBalance"], "endBalance")
-    return acct["id"], batch, rows, [{"name": k, "rows": v} for k, v in unknown.items()]
+    return acct["id"], batch, rows, [{"name": k, "rows": v} for k, v in unknown.items()], zero

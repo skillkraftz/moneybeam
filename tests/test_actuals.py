@@ -204,3 +204,40 @@ def test_api_roundtrip(st):
         assert call("DELETE", "/api/imports/" + r["batch"])[0] == 404
     finally:
         srv.shutdown()
+
+
+def test_all_duplicate_import_still_records_statement_end(st):
+    st.import_actuals(payload(tx("2026-11-03", -40, "Gas")))
+    r = st.import_actuals(payload(tx("2026-11-03", -40, "Gas"), statementEnd="2026-11-30", endBalance=77.5),
+                          now=datetime(2026, 12, 1, 9, 0, 0))
+    assert (r["added"], r["skipped"]) == (0, 1) and r["batch"]
+    m = st.money()
+    b = [b for b in m["imports"] if b["id"] == r["batch"]][0]
+    assert (b["statementEnd"], b["endBalance"], b["count"]) == ("2026-11-30", 77.5, 0)
+    from moneybeam.history import coverage
+    assert coverage(m)["checking"]["to"] == "2026-11-30"
+    assert len(m["actuals"]) == 1
+    st.import_delete(r["batch"])  # undo of a count-0 batch removes only the batch
+    assert len(st.money()["actuals"]) == 1
+
+
+def test_all_duplicate_without_statement_end_records_nothing(st):
+    st.import_actuals(payload(tx("2026-11-03", -40, "Gas")))
+    r = st.import_actuals(payload(tx("2026-11-03", -40, "Gas")))
+    assert r["batch"] is None and len(st.money()["imports"]) == 1
+
+
+def test_zero_amount_rows_skipped_and_counted(st):
+    r = st.import_actuals(payload(tx("2026-11-03", 0, "Free"), tx("2026-11-04", "0.00", "Nothing"), tx("2026-11-05", -5, "Gum")))
+    assert (r["added"], r["total"], r["zeroSkipped"]) == (1, 1, 2)
+    assert [a["description"] for a in st.money()["actuals"]] == ["Gum"]
+    csv = "date,amount,description\n2026-11-03,0,Free\n2026-11-04,-3,Tea\n"
+    assert st.import_csv(csv, "checking")["zeroSkipped"] == 1
+
+
+def test_item_start_before_2000_refused(st):
+    base = {"kind": "bill", "name": "Old", "amount": 5, "repeat": "monthly", "account": "checking"}
+    from moneybeam.store import clean_item
+    with pytest.raises(Invalid, match="2000-01-01"):
+        clean_item({**base, "start": "1999-12-31"}, st.money())
+    assert clean_item({**base, "start": "2000-01-01"}, st.money())["start"] == "2000-01-01"
