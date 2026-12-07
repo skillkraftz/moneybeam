@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import __version__
-from . import draft, history, spend, views
+from . import draft, history, spend, views, work
 from .model import REPEATS, compute, effective_items, find_scenario, timeline, total_series, ui_items, visible_actuals, group_of
 from .store import COLLECTIONS, Conflict, Invalid, NotFound, today
 
@@ -89,6 +89,8 @@ def make_handler(store):
                     sid = q.get("scenario") if find_scenario(data, q.get("scenario")) else None
                     return views.views(data, today(), int(q.get("months") or 12), q.get("group") or None, sid)
                 return self.guarded(vw)
+            if path == "/api/work-income":
+                return self.guarded(lambda: work.work_income(store.money(), today()))
             if path in ("/spend", "/spend.html"):
                 return self.send(200, (UI / "spend.html").read_bytes(), "text/html; charset=utf-8")
             if path == "/api/where-money-goes":  # ?group=&scenario=&cut=id,id: a what-if, writes nothing
@@ -176,6 +178,8 @@ def make_handler(store):
                         payload["dateOrder"] = q["dateOrder"]
                     return store.import_actuals(payload, account=q.get("account") or None, **kw)
                 return self.guarded(imp)
+            if parts[1] == "work-income":  # {"category": id or ""}
+                return self.guarded(lambda: store.set_work_category(str(self.body().get("category") or "")))
             if parts[1] == "goals":
                 return self.guarded(lambda: store.set_goals(self.body()))
             if parts[1] in COLLECTIONS:  # ?scenario=ID sends an item edit into that scenario only

@@ -367,6 +367,19 @@ class Store:
             self.save_money(m)
             return m["goals"]
 
+    def set_work_category(self, category):
+        """Pick the category whose deposits count as work income ("" = back to the default, the category named Work)."""
+        with self.lock:
+            m = self.money()
+            if category and not any(c["id"] == category for c in m["categories"]):
+                raise Invalid("work income: no such category")
+            if category:
+                m["workIncome"] = {"category": category}
+            else:
+                m.pop("workIncome", None)
+            self.save_money(m)
+            return {"category": category or None}
+
     def import_file(self, src, replace=False):
         """Load categories/accounts/items/goals from a seed file. Refuses to overwrite existing data."""
         seed = json.loads(Path(src).expanduser().read_text())

@@ -108,6 +108,10 @@ table.pva tr.unp td:first-child { font-style: italic; }
 .key { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.8rem; color: var(--muted); }
 .key i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
 
+.workStatus { display: flex; flex-wrap: wrap; gap: 4px 28px; }
+.workStatus > div { min-width: 0; }
+.workStatus .big { display: block; }
+svg .tgt { fill: none; stroke: var(--warn); stroke-width: 2; }
 .big { font-family: var(--f-num); font-size: 1.5rem; font-weight: 600; }
 .ycost { display: grid; gap: 8px; }
 .yrow { display: grid; grid-template-columns: minmax(8em, 15em) 1fr 6.5em 6.5em; gap: 4px 12px; align-items: center; }
@@ -157,6 +161,16 @@ table.pva tr.unp td:first-child { font-style: italic; }
     <button id="retryBtn" aria-pressed="true">Retry</button>
   </section>
   <section class="scnNote" id="scnNote" hidden></section>
+
+  <section class="panel" id="workPanel" aria-label="Work income">
+    <h2>Work income</h2>
+    <div class="small muted">Money earned by working, month by month, against the 2027 checkpoints. SSDI and the break-even marker never count.</div>
+    <div class="workStatus" id="workStatus"></div>
+    <div class="legend"><span class="lg"><i class="swatch" style="--c:var(--accent)"></i>Earned</span><span class="lg"><i class="swatch" style="--c:var(--accent);opacity:.4"></i>Planned</span><span class="lg"><i class="swatch" style="--c:var(--warn)"></i>Target</span></div>
+    <div class="chart keep" id="workChart"></div>
+    <label class="groupPick"><span class="label">Counts as work</span><select id="workCat" aria-label="Which category counts as work income"></select></label>
+    <div class="small muted" id="workNote"></div>
+  </section>
 
   <section class="panel" aria-label="Cash flow by month">
     <h2>Cash flow by month</h2>
@@ -407,6 +421,56 @@ table.pva tr.unp td:first-child { font-style: italic; }
     });
   }
 
+
+  // ---------- work income (its own request: always the plan, all groups) ----------
+  let W = null;
+  const MONY = (k) => mlabel(k) + " " + k.slice(2, 4);
+  function drawWork() {
+    if (!W) return;
+    const t = W.thisMonth, st = $("workStatus"), p = W.pace;
+    st.replaceChildren(
+      el("div", {}, el("span", { class: "label" }, "This month"), el("span", { class: "big" }, W.category ? (t.target != null ? `${money(t.actual)} of ${money(t.target)} target` : `${money(t.actual)} so far`) : "—"),
+        t.planned ? el("span", { class: "small muted" }, `${money(t.planned)} more planned`) : null),
+      el("div", {}, el("span", { class: "label" }, "Pace"), el("span", { class: "big" }, p.perYear == null ? "—" : `${money(p.perYear)}/yr`),
+        el("span", { class: "small muted" }, "last 3 months averaged × 12")));
+    const sel = $("workCat");
+    sel.replaceChildren(el("option", { value: "" }, "Default (Work)"), ...W.categories.map((c) => el("option", { value: c.id }, c.name)));
+    sel.value = W.picked && W.categories.some((c) => c.id === W.picked) ? W.picked : "";
+    const name = (W.categories.find((c) => c.id === W.category) || {}).name;
+    $("workNote").textContent = W.category ? `Counting deposits in “${name}”.` : "No category is picked and none is named Work, so nothing is counted yet. Pick one above.";
+    const box = $("workChart"), n = W.months.length, Wd = Math.max(240, box.clientWidth), H = innerWidth < 600 ? 240 : 300;
+    const top = Math.max(...W.months.map((m) => Math.max(m.actual + m.planned, m.target || 0)), 1);
+    const sc = niceScale(0, top), bw = (Wd - M.l - M.r) / n;
+    const y = (v) => M.t + (H - M.t - M.b) * (1 - v / sc.hi), cx = (i) => M.l + bw * (i + 0.5);
+    const s = sv("svg", { viewBox: `0 0 ${Wd} ${H}`, role: "img" });
+    for (let v = 0; v <= sc.hi + 1e-9; v += sc.step) s.append(sv("line", { class: v === 0 ? "zero" : "grid", x1: M.l, x2: Wd - M.r, y1: y(v), y2: y(v) }), sv("text", { x: M.l - 6, y: y(v) + 4, "text-anchor": "end" }, v >= 1000 ? v / 1000 + "k" : v));
+    const every = Math.ceil(34 / bw), bar = Math.max(4, Math.min(30, bw * 0.6));
+    W.months.forEach((m, i) => {
+      if (i % every === 0) s.append(sv("text", { x: cx(i), y: H - 8, "text-anchor": "middle" }, mlabel(m.month) + (m.month.endsWith("-01") || i === 0 ? " " + m.month.slice(2, 4) : "")));
+      if (m.actual) s.append(sv("rect", { x: cx(i) - bar / 2, y: y(m.actual), width: bar, height: y(0) - y(m.actual), rx: 2, style: "fill:var(--accent)" }));
+      if (m.planned) s.append(sv("rect", { x: cx(i) - bar / 2, y: y(m.actual + m.planned), width: bar, height: y(m.actual) - y(m.actual + m.planned), rx: 2, style: "fill:var(--accent);opacity:.4" }));
+      const r = sv("rect", { class: "hit", x: M.l + bw * i, y: M.t, width: bw, height: H - M.t - M.b });
+      tipOn(r, () => [el("div", { class: "hd" }, mlong(m.month)), trow("Earned", money(m.actual), "in"), m.planned ? trow("Planned", money(m.planned)) : null, trow("Target", m.target != null ? money(m.target) : "none")].filter(Boolean));
+      s.append(r);
+    });
+    const pts = W.months.map((m, i) => m.target != null ? `${cx(i).toFixed(1)},${y(m.target).toFixed(1)}` : null).filter(Boolean);
+    s.append(sv("polyline", { class: "tgt", points: pts.join(" ") }));
+    W.months.forEach((m, i) => m.target != null && bw > 14 && s.append(sv("circle", { cx: cx(i), cy: y(m.target), r: 3, style: "fill:var(--panel);stroke:var(--warn);stroke-width:2" })));
+    box.replaceChildren(s);
+  }
+  async function loadWork() {
+    const r = await fetch("/api/work-income"), j = await r.json();
+    if (!r.ok || j.error) throw new Error(j.error || "try again");
+    W = j; drawWork();
+  }
+  $("workCat").onchange = async () => {
+    try {
+      const r = await fetch("/api/work-income", { method: "POST", body: JSON.stringify({ category: $("workCat").value }) }), j = await r.json();
+      if (!r.ok || j.error) throw new Error(j.error);
+      await loadWork();
+    } catch (e) { setStatus("Couldn't save that: " + e.message, true); }
+  };
+
   function render() { drawCash(); drawCats(); drawPva(); drawYearly(); drawGroups(); }
 
   // ---------- loading ----------
@@ -427,6 +491,7 @@ table.pva tr.unp td:first-child { font-style: italic; }
     document.querySelectorAll(".range button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.m) === months)));
     setStatus(`${V.months.length} months, ${mlong(V.months[0].month)} to ${mlong(V.months[V.months.length - 1].month)}${group ? ", " + group : ""}.`);
     render();
+    loadWork().catch((e) => setStatus("Couldn't load work income: " + e.message, true));
   }
   window.moneybeamDraft.months().then((ms) => {
     const sel = $("draftMonth"); sel.replaceChildren(...ms.map((m) => el("option", { value: m }, mlong(m)))); sel.disabled = $("draftBtn").disabled = !ms.length; sel.parentElement.hidden = $("draftBtn").hidden = !ms.length; // no month with real transactions: nothing to pick
@@ -441,7 +506,7 @@ table.pva tr.unp td:first-child { font-style: italic; }
   $("groupSel").onchange = () => { group = $("groupSel").value; store("moneybeam-group", group); load().catch(fail); };
   $("scnSel").onchange = () => { scenario = $("scnSel").value; store("moneybeam-scenario", scenario); load().catch(fail); };
   document.querySelectorAll(".range button").forEach((b) => { b.onclick = () => { months = Number(b.dataset.m); store("moneybeam-views-months", String(months)); load().catch(fail); }; });
-  let rw = innerWidth; addEventListener("resize", () => { if (V && innerWidth !== rw) { rw = innerWidth; hideTip(); render(); } });
+  let rw = innerWidth; addEventListener("resize", () => { if (V && innerWidth !== rw) { rw = innerWidth; hideTip(); render(); drawWork(); } });
   // Links that open a state (pictures, bookmarks): ?months=6|12|24 &group=NAME &scenario=ID &theme=dark|light &sheet=draft (&month=YYYY-MM)
   const Q = new URLSearchParams(location.search);
   if (Q.get("theme") === "dark" || Q.get("theme") === "light") document.documentElement.setAttribute("data-theme", Q.get("theme"));
