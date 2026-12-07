@@ -181,7 +181,7 @@ def test_result_shows_zero_rows_duplicates_and_warning_with_reimport(site, tmp_p
     page.click("#impGo")
     page.wait_for_selector("#impOut .reimport")
     out = page.text_content("#impOut")
-    assert "1 zero-amount row skipped" in out and "Warning:" in out and "Re-import as day first" in out
+    assert "1 zero-amount row skipped" in out and "1 row looks day-first (like 13/06/2026)" in out and "Re-import as day first" in out
     dates = {a["date"] for a in store.money()["actuals"] if a.get("source", "").startswith("imp-")}
     assert dates == {"2026-06-13", "2026-03-06"}  # read month first, except the clear day-first row
     before = len(store.money()["imports"])
@@ -206,3 +206,43 @@ def test_reimport_when_undo_fails_imports_nothing_more(site, tmp_path):
     page.click("#impOut .reimport")
     page.wait_for_function("document.querySelector('#impOut').textContent.includes('nothing was re-imported')")
     assert len(store.money()["actuals"]) == n
+
+
+def _fake_import(page, warnings, details):
+    import json
+    body = {"account": "chk", "total": 2, "added": 2, "skipped": 0, "zeroSkipped": 0, "unknownCategories": [], "warnings": warnings,
+            "warningDetails": details, "dryRun": False, "batch": None}
+    page.route("**/api/imports?*", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(body)))
+
+
+def test_day_first_warning_is_worded_from_its_code_not_its_text(site, tmp_path):
+    page, store = site
+    _fake_import(page, ["some other wording entirely"], [{"code": "dmy-likely", "count": 1, "ambiguous": 3, "example": "13/06/2026"}])
+    _open_import(page, tmp_path, "date,amount,description\n1/2/24,-5,A\n")
+    page.select_option("#impAcc", "chk")
+    page.click("#impGo")
+    page.wait_for_selector("#impOut .reimport")
+    out = page.text_content("#impOut")
+    assert "1 row looks day-first (like 13/06/2026). If your bank writes day first, re-import as day first." in out
+    assert "some other wording" not in out and "--date-order" not in out
+
+
+def test_day_first_warning_plural(site, tmp_path):
+    page, store = site
+    _fake_import(page, ["x"], [{"code": "dmy-likely", "count": 3, "ambiguous": 1, "example": "13/06/2026"}])
+    _open_import(page, tmp_path, "date,amount,description\n1/2/24,-5,A\n")
+    page.select_option("#impAcc", "chk")
+    page.click("#impGo")
+    page.wait_for_selector("#impOut .reimport")
+    assert "3 rows look day-first" in page.text_content("#impOut")
+
+
+def test_uncoded_warning_shows_its_text_and_no_reimport_even_if_it_says_dmy(site, tmp_path):
+    page, store = site
+    _fake_import(page, ["please try DMY maybe"], [None])
+    _open_import(page, tmp_path, "date,amount,description\n1/2/24,-5,A\n")
+    page.select_option("#impAcc", "chk")
+    page.click("#impGo")
+    page.wait_for_selector("#impOut:not([hidden])")
+    assert "Warning: please try DMY maybe" in page.text_content("#impOut")
+    assert page.locator("#impOut .reimport").count() == 0

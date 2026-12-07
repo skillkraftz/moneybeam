@@ -991,7 +991,12 @@ tfoot td { font-weight: 600; border-bottom: none; }
   // import: a .json file names its account; a .csv needs one chosen here
   const impIsCsv = () => { const f = $("impFile").files[0]; return !!f && /\.csv$/i.test(f.name); };
   let lastImp = null; // the file just imported (name, text, csv, account), kept so "Re-import as day first" can send it again
-  const dayFirstHint = (w) => /DMY/.test(w);
+  const detailOf = (r, i) => (r.warningDetails || [])[i] || null; // a warning's code, if it has one (never match the text)
+  const isDayFirst = (d) => !!d && d.code === "dmy-likely";
+  function warningText(w, d) { // plain words for a coded warning, else the API's text
+    if (isDayFirst(d)) { const n = d.count; return `${n} ${n === 1 ? "row looks" : "rows look"} day-first${d.example ? ` (like ${d.example})` : ""}. If your bank writes day first, re-import as day first.`; }
+    return w;
+  }
   function showImportResult(box, r, prefix, again) {
     const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
     const lines = [el("b", {}, prefix || (r.dryRun ? "Would add" : "Imported")),
@@ -999,8 +1004,8 @@ tfoot td { font-weight: 600; border-bottom: none; }
       el("span", { class: r.skipped ? "" : "muted" }, `${n(r.skipped, "duplicate", "duplicates")} skipped (already stored).`),
       el("span", { class: r.zeroSkipped ? "" : "muted" }, `${n(r.zeroSkipped || 0, "zero-amount row", "zero-amount rows")} skipped.`),
       ...(r.unknownCategories.length ? [el("span", { style: "color:var(--warn)" }, "Unknown categories, left empty: " + r.unknownCategories.map((u) => `${u.name} (${u.rows})`).join(", "))] : []),
-      ...(r.warnings || []).map((w) => el("span", { class: "impWarn", style: "color:var(--warn)" }, "Warning: " + w))];
-    if (again && (r.warnings || []).some(dayFirstHint)) lines.push(el("div", { class: "btns" }, el("button", { type: "button", class: "reimport" }, "Re-import as day first")));
+      ...(r.warnings || []).map((w, i) => el("span", { class: "impWarn", style: "color:var(--warn)" }, "Warning: " + warningText(w, detailOf(r, i))))];
+    if (again && (r.warnings || []).some((w, i) => isDayFirst(detailOf(r, i)))) lines.push(el("div", { class: "btns" }, el("button", { type: "button", class: "reimport" }, "Re-import as day first")));
     box.replaceChildren(...lines);
     box.hidden = false;
   }

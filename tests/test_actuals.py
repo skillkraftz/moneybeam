@@ -267,3 +267,16 @@ def test_date_order_in_json(st):
     r = st.import_actuals(dict(account="checking", dateOrder="DMY", statementEnd="31/01/2024",
                                transactions=[dict(date="2/1/2024", amount=-3, description="x")]))
     assert st.money()["actuals"][0]["date"] == "2024-01-02" and st.money()["imports"][0]["statementEnd"] == "2024-01-31"
+
+
+def test_day_first_warning_has_a_code_and_right_plural(st):
+    one = st.import_csv("date,amount,description\n1/2/24,-5,A\n13/06/2026,-6,B\n", "checking", dry_run=True)
+    assert one["warningDetails"] == [{"code": "dmy-likely", "count": 1, "ambiguous": 1, "example": "13/06/2026"}]
+    assert "1 date such as" in one["warnings"][0] and "1 row is clearly" in one["warnings"][0] and "1 rows" not in one["warnings"][0]
+    two = st.import_csv("date,amount,description\n1/2/24,-5,A\n3/4/24,-5,A\n13/06/2026,-6,B\n14/06/2026,-6,B\n", "checking", dry_run=True)
+    assert two["warningDetails"][0]["count"] == 2 and two["warningDetails"][0]["ambiguous"] == 2
+    assert "2 dates such as" in two["warnings"][0] and "2 rows are clearly" in two["warnings"][0]
+    assert st.import_csv("date,amount,description\n1/2/24,-5,A\n", "checking", dry_run=True)["warningDetails"] == []
+    # a JSON file's own warning strings carry no code
+    r = st.import_actuals({"account": "checking", "warnings": ["hello"], "transactions": [{"date": "2024-01-02", "amount": -1, "description": "x"}]}, dry_run=True)
+    assert r["warnings"] == ["hello"] and r["warningDetails"] == [None]
