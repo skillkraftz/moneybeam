@@ -143,3 +143,21 @@ def test_endpoint_and_setting(server, monkeypatch):
     assert call(base + "/api/work-income")[1]["category"] == "gig"
     assert call(base + "/api/work-income", {"category": "nope"})[0] == 400
     assert call(base + "/api/work-income", {"category": ""})[0] == 200 and "workIncome" not in st.money()
+
+
+def cats(*pairs):
+    return dict(data(), categories=[{"id": i, "name": n, "color": "#000"} for i, n in pairs])
+
+
+def test_default_matches_work_income_and_friends():
+    assert work.work_category(cats(("food", "Food"), ("work", "Work income"))) == "work"
+    assert work.work_category(cats(("w2", "Work income"))) == "w2"
+    assert work.work_category(cats(("a", "Income (Work)"))) == "a"
+    assert work.work_category(cats(("a", "Income: work"))) == "a"
+    assert work.work_category(cats(("a", "Gigs"), ("work", "Paid stuff"))) == "work"   # id work wins whatever the name
+
+
+def test_default_loose_match_only_when_exactly_one():
+    assert work.work_category(cats(("a", "Gigs"), ("b", "Side work"))) == "b"
+    assert work.work_category(cats(("a", "Side work"), ("b", "Work trips"))) is None
+    assert work.work_category(cats(("a", "Gigs"))) is None

@@ -434,10 +434,10 @@ svg .tgt { fill: none; stroke: var(--warn); stroke-width: 2; }
       el("div", {}, el("span", { class: "label" }, "Pace"), el("span", { class: "big" }, p.perYear == null ? "—" : `${money(p.perYear)}/yr`),
         el("span", { class: "small muted" }, "last 3 months averaged × 12")));
     const sel = $("workCat");
-    sel.replaceChildren(el("option", { value: "" }, "Default (Work)"), ...W.categories.map((c) => el("option", { value: c.id }, c.name)));
+    sel.replaceChildren(el("option", { value: "" }, "Default (Work income)"), ...W.categories.map((c) => el("option", { value: c.id }, c.name)));
     sel.value = W.picked && W.categories.some((c) => c.id === W.picked) ? W.picked : "";
     const name = (W.categories.find((c) => c.id === W.category) || {}).name;
-    $("workNote").textContent = W.category ? `Counting deposits in “${name}”.` : "No category is picked and none is named Work, so nothing is counted yet. Pick one above.";
+    $("workNote").textContent = W.category ? `Counting deposits in “${name}”.` : "No category is picked and none looks like work income, so nothing is counted yet. Pick one above.";
     const box = $("workChart"), n = W.months.length, Wd = Math.max(240, box.clientWidth), H = innerWidth < 600 ? 240 : 300;
     const top = Math.max(...W.months.map((m) => Math.max(m.actual + m.planned, m.target || 0)), 1);
     const sc = niceScale(0, top), bw = (Wd - M.l - M.r) / n;
@@ -491,7 +491,7 @@ svg .tgt { fill: none; stroke: var(--warn); stroke-width: 2; }
     document.querySelectorAll(".range button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.m) === months)));
     setStatus(`${V.months.length} months, ${mlong(V.months[0].month)} to ${mlong(V.months[V.months.length - 1].month)}${group ? ", " + group : ""}.`);
     render();
-    loadWork().catch((e) => setStatus("Couldn't load work income: " + e.message, true));
+    if (!W) loadWork().catch((e) => setStatus("Couldn't load work income: " + e.message, true)); // always the plan, all groups: a group or scenario change leaves it as is
   }
   window.moneybeamDraft.months().then((ms) => {
     const sel = $("draftMonth"); sel.replaceChildren(...ms.map((m) => el("option", { value: m }, mlong(m)))); sel.disabled = $("draftBtn").disabled = !ms.length; sel.parentElement.hidden = $("draftBtn").hidden = !ms.length; // no month with real transactions: nothing to pick
