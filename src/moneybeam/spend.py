@@ -9,12 +9,13 @@ from . import history
 from .model import Scope, add_months, effective_items, find_scenario, month_range, occurrences, projection
 from .views import yearly_cost
 
-BREAK_EVEN = re.compile(r"break[\s-]*even", re.I)
+BREAK_EVEN = re.compile(r"break[\s-]*even|pretend|fake", re.I)
 
 
 def is_marker(it):
-    """The income item Andy keeps as his break-even marker: a deposit with "break-even" in its name."""
-    return it["kind"] == "deposit" and bool(BREAK_EVEN.search(it.get("name", "")))
+    """The income item Andy keeps as his break-even marker: a deposit whose name or note says "break-even" (or "break even",
+    "breakeven"), "pretend" or "fake", in any case."""
+    return it["kind"] == "deposit" and bool(BREAK_EVEN.search(it.get("name", "") + "\n" + it.get("note", "")))
 
 
 def _live(it, today):
@@ -83,24 +84,25 @@ def actual_by_category(data, today, group=None):
 
 
 def monthly_net(data, today, group=None, scenario=None, cut=()):
-    """The plan's repeating money per month, from the entries' yearly amounts / 12: {"in", "out", "net", "marker"}. The break-even
-    marker is not counted as income; "marker" is its monthly amount (None when there is no marker). Transfers move money
+    """The plan's repeating money per month, from the entries' yearly amounts / 12: {"in", "out", "net", "marker", "markerName"}. The break-even
+    marker is not counted as income; "marker" is its monthly amount and "markerName" its name (None when there is no marker). Transfers move money
     between your own accounts and are left out. `cut` = bill ids taken out."""
     items = _plan_items(data, scenario)
     sc = Scope(data["accounts"], items, group)
     inc = out = 0.0
-    marker = None
+    marker = name = None
     for it in sc.items:
         if it["kind"] == "transfer" or sc.src(it) not in sc.inc or not _live(it, today):
             continue
         y = yearly_cost(it)
         if is_marker(it):
             marker = round((marker or 0) + y / 12, 2)
+            name = it["name"] if name is None else f"{name} and {it['name']}"
         elif it["kind"] == "deposit":
             inc += y / 12
         elif it["id"] not in cut:
             out += y / 12
-    return {"in": round(inc, 2), "out": round(out, 2), "net": round(inc - out, 2), "marker": marker}
+    return {"in": round(inc, 2), "out": round(out, 2), "net": round(inc - out, 2), "marker": marker, "markerName": name}
 
 
 def balance_in_a_year(data, today, group=None, scenario=None, cut=()):
@@ -118,6 +120,7 @@ def break_even(plan, marker_present):
     """Where the plan's net sits against break-even, i.e. a net of $0: {"gap", "side"} with side above|below|even."""
     gap = round(plan["net"], 2)
     return {"gap": abs(gap), "side": "above" if gap > 0 else "below" if gap < 0 else "even", "marker": plan["marker"],
+            "markerName": plan["markerName"],
             "hasMarker": marker_present}
 
 

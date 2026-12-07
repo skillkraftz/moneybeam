@@ -55,7 +55,7 @@ def test_monthly_net_and_break_even_marker():
     m["items"][-1]["name"] = "Break-even"
     n = spend.monthly_net(m, TODAY)
     out = round((12000 + 1200 + 520 + 360 + 24) / 12, 2)
-    assert n == {"in": 3000, "out": out, "net": round(3000 - out, 2), "marker": 2500}  # the marker is not income, the transfer is no cost
+    assert n == {"in": 3000, "out": out, "net": round(3000 - out, 2), "marker": 2500, "markerName": "Break-even"}  # the marker is not income, the transfer is no cost
     be = spend.where_money_goes(m, TODAY)["breakEven"]
     assert be["side"] == "above" and be["gap"] == pytest.approx(3000 - out, abs=0.01) and be["hasMarker"] and be["marker"] == 2500
 
@@ -141,3 +141,26 @@ def test_api_page_and_save_as_scenario(tmp_path, monkeypatch):
         assert b"Where the money goes" in urllib.request.urlopen(base + "/spend").read()
     finally:
         srv.shutdown()
+
+
+NOTE = "Fake amount of money inserted to show roughly where the curve starts to go positive."
+
+
+@pytest.mark.parametrize("name,note", [("Break even", ""), ("BREAKEVEN line", ""), ("break-even", ""), ("Pretend pay", ""), ("Fake", ""),
+                                       ("Extra", "to show where break-even is"), ("pretend income", NOTE)])
+def test_marker_found_by_name_or_note(name, note):
+    assert spend.is_marker({"kind": "deposit", "name": name, "note": note})
+    assert not spend.is_marker({"kind": "bill", "name": name, "note": note})
+    assert not spend.is_marker({"kind": "deposit", "name": "Paycheck", "note": "real money"})
+
+
+def test_andys_pretend_income_is_a_marker_not_income():
+    m = plan([it("pretend", "deposit", 360, "2026-01-01", "chk", note=NOTE)])
+    m["items"][-1]["name"] = "pretend income"
+    m["items"][0]["amount"] = 1000  # real income 1000 a month, ~1175 out: below break-even
+    out = round((12000 + 1200 + 520 + 360 + 24) / 12, 2)
+    n = spend.monthly_net(m, TODAY)
+    assert n["in"] == 1000 and n["out"] == out and n["marker"] == 360 and n["markerName"] == "pretend income"
+    be = spend.where_money_goes(m, TODAY)["breakEven"]
+    assert be["side"] == "below" and be["gap"] == round(out - 1000, 2) and be["markerName"] == "pretend income" and be["marker"] == 360 and be["hasMarker"]
+    assert be["gap"] < be["marker"]  # "The $360 marker covers that."

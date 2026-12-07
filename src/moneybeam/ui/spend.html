@@ -65,6 +65,7 @@ body.failed .errCard { display: grid; }
 body.failed .wrap > :not(nav):not(header):not(.errCard) { display: none; }
 body.failed .pickers, body.failed #status { display: none; }
 .big { font-family: var(--f-num); font-size: clamp(1.15rem, 5.4vw, 1.5rem); font-weight: 600; overflow-wrap: anywhere; }
+.lead { font-size: 1.05rem; font-weight: 600; line-height: 1.4; }
 .in { color: var(--in); } .out { color: var(--out); }
 .empty { padding: 12px 0; color: var(--muted); }
 
@@ -156,19 +157,27 @@ body.failed .pickers, body.failed #status { display: none; }
 
   function setStatus(t, err) { $("status").textContent = t; $("status").className = "status" + (err ? " err" : ""); }
 
-  function beText(b, forCut) {
+  function beText(b) {
     if (b.side === "even") return "right at break-even";
     return `${money(b.gap)}/month ${b.side} break-even`;
   }
+  /** With a marker: "Without the pretend income you're $X/month below break-even. The $360 marker covers that." */
+  function markerLine(b) {
+    const m = b.markerName, amt = money(b.marker);
+    if (b.side === "even") return `Without the ${m} you're right at break-even. The ${amt} marker is on top of that.`;
+    const head = `Without the ${m} you're ${money(b.gap)}/month ${b.side} break-even.`;
+    if (b.side === "above") return `${head} The ${amt} marker is on top of that.`;
+    return head + (b.marker >= b.gap ? ` The ${amt} marker covers that.` : ` The ${amt} marker covers ${money(b.marker)} of that, ${money(b.gap - b.marker)} short.`);
+  }
   function drawBreakEven() {
     const w = D.whatIf, b = D.breakEven, a = w.breakEvenAfter, any = w.cut.length > 0;
-    const box = $("beBox");
-    const line = (x) => el("span", { class: "big " + (x.side === "above" ? "in" : x.side === "below" ? "out" : "") }, beText(x));
+    const box = $("beBox"), cls = (x) => (x.side === "above" ? "in" : x.side === "below" ? "out" : "");
+    const note = `The plan brings in ${money(D.plan.in)} a month and spends ${money(D.plan.out)} on repeating bills: ${sgn(D.plan.net)} a month. One-off entries and moves between your accounts are not counted.`;
     box.replaceChildren(el("h2", {}, "Break-even"),
-      el("div", { class: "gap" }, el("span", {}, "You're "), line(b)),
-      el("div", { class: "small muted" }, `The plan brings in ${money(D.plan.in)} a month and spends ${money(D.plan.out)} on repeating bills: ${sgn(D.plan.net)} a month. One-off entries and moves between your accounts are not counted.`
-        + (b.hasMarker ? ` Your break-even income item (${money(b.marker)}/month) is a marker and is not counted as income.` : " Add an income item with “break-even” in its name to keep a marker here.")),
-      ...(any ? [el("div", { class: "gap" }, el("span", { class: "muted" }, "With your cuts: "), line(a))] : []));
+      b.hasMarker ? el("div", { class: "gap" }, el("span", { class: "lead " + cls(b) }, markerLine(b)))
+        : el("div", { class: "gap" }, el("span", {}, "You're "), el("span", { class: "big " + cls(b) }, beText(b))),
+      el("div", { class: "small muted" }, note + (b.hasMarker ? ` The ${b.markerName} (${money(b.marker)}/month) is a marker and is not counted as income.` : " Add an income item with “break-even” or “pretend” in its name or note to keep a marker here.")),
+      ...(any ? [el("div", { class: "gap" }, el("span", { class: "muted" }, "With your cuts: "), el("span", { class: "big " + cls(a) }, beText(a)))] : []));
   }
 
   function drawWhatIf() {
