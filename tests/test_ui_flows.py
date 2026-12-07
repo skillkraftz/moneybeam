@@ -134,3 +134,75 @@ def test_a_minus_in_the_item_amount_is_refused_with_a_message(site):
     assert "minus" in page.text_content("#status") and not page.is_hidden("#sheetBg")
     assert not any(i["name"] == "Odd" for i in store.money()["items"])
 
+
+
+CSV_DMY = "date,amount,description\n13/06/2026,-5,Coffee\n03/06/2026,-7,Tea\n"
+
+
+def _open_import(page, tmp_path, text, name="a.csv"):
+    page.click("#importBtn")
+    f = tmp_path / name
+    f.write_text(text)
+    page.set_input_files("#impFile", str(f))
+
+
+def test_import_screen_defaults_to_month_first_and_sends_nothing_extra(site, tmp_path):
+    page, store = site
+    seen = []
+    page.on("request", lambda r: seen.append(r.url) if "/api/imports" in r.url and r.method == "POST" else None)
+    _open_import(page, tmp_path, "date,amount,description\n06/03/2026,-5,Coffee\n")
+    page.select_option("#impAcc", "chk")
+    page.click("#impGo")
+    page.wait_for_selector("#impOut:not([hidden])")
+    assert seen and "dateOrder" not in seen[0]
+    assert page.input_value("#impOrder") == "MDY"
+    out = page.text_content("#impOut")
+    assert "1 row added" in out and "0 duplicates skipped" in out and "0 zero-amount rows skipped" in out
+    assert page.locator("#impOut .reimport").count() == 0
+
+
+def test_day_first_choice_is_sent_as_dateorder(site, tmp_path):
+    page, store = site
+    seen = []
+    page.on("request", lambda r: seen.append(r.url) if "/api/imports" in r.url and r.method == "POST" else None)
+    _open_import(page, tmp_path, "date,amount,description\n06/03/2026,-5,Coffee\n")
+    page.select_option("#impAcc", "chk")
+    page.select_option("#impOrder", "DMY")
+    page.click("#impGo")
+    page.wait_for_selector("#impOut:not([hidden])")
+    assert "dateOrder=DMY" in seen[0]
+    assert any(a["date"] == "2026-03-06" for a in store.money()["actuals"])
+
+
+def test_result_shows_zero_rows_duplicates_and_warning_with_reimport(site, tmp_path):
+    page, store = site
+    _open_import(page, tmp_path, CSV_DMY + "05/06/2026,0,Nothing\n")
+    page.select_option("#impAcc", "chk")
+    page.click("#impGo")
+    page.wait_for_selector("#impOut .reimport")
+    out = page.text_content("#impOut")
+    assert "1 zero-amount row skipped" in out and "Warning:" in out and "Re-import as day first" in out
+    dates = {a["date"] for a in store.money()["actuals"] if a.get("source", "").startswith("imp-")}
+    assert dates == {"2026-06-13", "2026-03-06"}  # read month first, except the clear day-first row
+    before = len(store.money()["imports"])
+    page.click("#impOut .reimport")
+    page.wait_for_function("document.querySelector('#impOut').textContent.includes('Re-imported, day first')")
+    assert page.input_value("#impOrder") == "DMY"
+    m = store.money()
+    assert len(m["imports"]) == before  # the first batch was undone, a new one added
+    dates = {a["date"] for a in m["actuals"] if a.get("source", "").startswith("imp-")}
+    assert dates == {"2026-06-13", "2026-06-03"}
+    assert page.locator("#impOut .reimport").count() == 0
+
+
+def test_reimport_when_undo_fails_imports_nothing_more(site, tmp_path):
+    page, store = site
+    _open_import(page, tmp_path, CSV_DMY)
+    page.select_option("#impAcc", "chk")
+    page.click("#impGo")
+    page.wait_for_selector("#impOut .reimport")
+    n = len(store.money()["actuals"])
+    page.route("**/api/imports/imp-*", lambda route: route.fulfill(status=500, content_type="application/json", body='{"error":"nope"}'))
+    page.click("#impOut .reimport")
+    page.wait_for_function("document.querySelector('#impOut').textContent.includes('nothing was re-imported')")
+    assert len(store.money()["actuals"]) == n
