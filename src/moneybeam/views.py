@@ -2,7 +2,7 @@
 Pure functions over the money dict, no files, no clock. Past days of an account that real data covers come from
 its actuals, every other day from the plan (or the open scenario), the same hand-over as the timeline."""
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 
 from . import history
 from .model import Scope, add_months, effective_items, events, groups, month_range, occurrences, parse, signed
@@ -162,15 +162,28 @@ def yearly_costs(items, accounts, today, group=None):
     """Every repeating bill in the view that has not ended (SNAP spending is not cash and is left out), biggest first:
     [{"id", "name", "category", "repeat", "yearly", "perMonth"}], with the totals."""
     sc = Scope(accounts, items, group)
-    rows = []
+    rows, seen = [], {}
+    end = add_months(today, 12) - timedelta(days=1)
     for it in sc.items:
         if it["kind"] != "bill" or it.get("repeat", "once") == "once" or sc.src(it) not in sc.inc:
             continue
         if not occurrences(it, today, add_months(today, 36)):
             continue
-        y = yearly_cost(it)
-        rows.append({"id": it["id"], "name": it["name"], "category": it.get("category", ""), "repeat": it.get("repeat"),
-                     "yearly": y, "perMonth": round(y / 12, 2)})
+        row = seen.get(it["id"])
+        if row is None:
+            y = yearly_cost(it)
+            row = {"id": it["id"], "name": it["name"], "category": it.get("category", ""), "repeat": it.get("repeat"),
+                   "yearly": y, "perMonth": round(y / 12, 2), "_it": [it]}
+            seen[it["id"]] = row
+            rows.append(row)
+        else:  # the plan's past copy and the scenario's own: one row, each side counted for its own dates
+            row["_it"].append(it)
+            row["name"], row["category"], row["repeat"] = it["name"], it.get("category", ""), it.get("repeat")
+    for row in rows:
+        if len(row["_it"]) > 1:
+            row["yearly"] = round(sum(i["amount"] * len(occurrences(i, today, end)) for i in row["_it"]), 2)
+            row["perMonth"] = round(row["yearly"] / 12, 2)
+        del row["_it"]
     rows.sort(key=lambda r: (-r["yearly"], r["name"]))
     total = round(sum(r["yearly"] for r in rows), 2)
     return {"rows": rows, "total": total, "perMonth": round(total / 12, 2)}

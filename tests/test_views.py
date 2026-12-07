@@ -202,3 +202,26 @@ def test_api_views_and_page(tmp_path, monkeypatch):
         assert b"Views" in urllib.request.urlopen(base + "/views").read()
     finally:
         srv.shutdown()
+
+
+def test_yearly_lists_a_bill_once_with_a_scenario_that_changes_its_amount_mid_year():
+    from moneybeam.model import effective_items, month_summary
+    today = date(2026, 10, 1)
+    items = [it("gym", "bill", 30, "2026-01-01", "chk"), it("tv", "bill", 10, "2026-01-01", "chk", repeat="weekly")]
+    scen = {"id": "s", "name": "S", "from": "2027-02-01", "created": "2026-09-01",
+            "items": [it("gym", "bill", 50, "2026-01-01", "chk"), it("tv", "bill", 10, "2026-01-01", "chk", repeat="weekly")]}
+    m = money(items=items, scenarios=[scen])
+    y = views.views(m, today, 12, scenario="s")["yearly"]
+    ids = [r["id"] for r in y["rows"]]
+    assert sorted(ids) == ["gym", "tv"]  # once each
+    gym = next(r for r in y["rows"] if r["id"] == "gym")
+    assert gym["yearly"] == 4 * 30 + 8 * 50  # Oct-Jan at 30, Feb-Sep at 50
+    # the yearly total equals what the calendar shows for the same twelve months
+    eff = effective_items(m, "s")
+    cal = 0.0
+    for k in range(12):
+        yy, mm = divmod(today.year * 12 + today.month - 1 + k, 12)
+        cal += month_summary(eff, m["accounts"], yy, mm + 1)["out"]
+    assert y["total"] == round(cal, 2)
+    # the plan alone is unchanged
+    assert next(r for r in views.views(m, today, 12)["yearly"]["rows"] if r["id"] == "gym")["yearly"] == 360
