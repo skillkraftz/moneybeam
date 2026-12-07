@@ -98,6 +98,7 @@ def check_date(s, what):
         raise Invalid(f"{what}: not a date (YYYY-MM-DD)") from None
 
 
+MIN_START = "2000-01-01"  # earlier dates are typos and make the projection walk decades
 MAX_MONEY = 1e12  # a trillion: far beyond any real plan, far below where float cents break
 
 
@@ -304,7 +305,7 @@ class Store:
         with self.lock:
             m = self.money()
             try:
-                acct, batch, rows, unknown = prepare(m, payload, account, source, file)
+                acct, batch, rows, unknown, zero = prepare(m, payload, account, source, file)
             except BadImport as e:
                 raise Invalid(str(e)) from None
             have = {}
@@ -317,9 +318,11 @@ class Store:
                     skipped += 1
                 else:
                     add.append(r)
-            res = {"account": acct, "total": len(rows), "added": len(add), "skipped": skipped,
+            res = {"account": acct, "total": len(rows), "added": len(add), "skipped": skipped, "zeroSkipped": zero,
                    "unknownCategories": unknown, "dryRun": bool(dry_run), "batch": None}
-            if dry_run or not add:  # nothing new: no batch is recorded
+            # nothing new: a batch is still recorded when it carries a statement end (covered-through and the
+            # re-anchor offer follow it); a count-0 batch has no rows to undo
+            if dry_run or (not add and not batch.get("statementEnd")):
                 return res
             now = now or datetime.now()
             bid = slug("imp-" + now.strftime("%Y%m%d-%H%M%S"), {b["id"] for b in m["imports"]})
@@ -329,8 +332,9 @@ class Store:
                 taken.add(r["id"])
                 r["source"] = bid
             m["actuals"].extend(add)
+            dates = [r["date"] for r in add] or [batch["statementEnd"]]
             m["imports"].append({"id": bid, "at": now.isoformat(timespec="seconds"), **batch, "count": len(add),
-                                 "from": min(r["date"] for r in add), "to": max(r["date"] for r in add)})
+                                 "from": min(dates), "to": max(dates)})
             self.save_money(m)
             res["batch"] = bid
             return res
@@ -467,6 +471,8 @@ def clean_item(o, m):
     if amount < 0 or (o["kind"] == "transfer" and amount == 0):
         raise Invalid("amount: must be positive" if o["kind"] == "transfer" else "amount: must not be negative")
     check_date(o.get("start"), "first date")
+    if o["start"] < MIN_START:
+        raise Invalid(f"first date: must be {MIN_START} or later")
     rep = o.get("repeat", "once")
     if rep not in REPEATS:
         raise Invalid("repeat: unknown")

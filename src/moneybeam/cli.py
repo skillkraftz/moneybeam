@@ -126,7 +126,8 @@ def do_import_actuals(a):
         print(f"not imported: {e}", file=sys.stderr)
         return 1
     print(("dry run, nothing saved: would add" if a.dry_run else "added") + f" {res['added']} of {res['total']} transactions "
-          f"to {res['account']}; skipped {res['skipped']} as duplicates")
+          f"to {res['account']}; skipped {res['skipped']} as duplicates"
+          + (f"; skipped {res['zeroSkipped']} zero-amount rows" if res["zeroSkipped"] else ""))
     for u in res["unknownCategories"]:
         print(f"unknown category left empty: {u['name']} ({u['rows']} rows)")
     if res["batch"]:
