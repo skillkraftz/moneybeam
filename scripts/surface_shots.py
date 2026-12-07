@@ -61,6 +61,11 @@ SURFACES = [
     ("views-scenario", f"/views?scenario={SC1}", []),
     ("views-tooltip", "/views", ["click:#cfChart rect.hit >> nth=5"]),
     ("views-draft-sheet", "/views?sheet=draft&month=2026-05", []),
+    ("spend", "/spend", []),
+    ("spend-dark", "/spend?theme=dark", []),
+    ("spend-cut", "/spend?cut=stream,gas,yearly", []),
+    ("spend-empty", "/spend?demo=empty", []),
+    ("spend-error-data-down", "/spend?demo=down", []),
     ("views-empty", "/views?demo=empty", []),
     ("views-error-data-down", "/views?demo=down", []),
 ]

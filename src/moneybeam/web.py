@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import __version__
-from . import draft, history, views
+from . import draft, history, spend, views
 from .model import REPEATS, compute, effective_items, find_scenario, timeline, total_series, ui_items, visible_actuals, group_of
 from .store import COLLECTIONS, Conflict, Invalid, NotFound, today
 
@@ -89,6 +89,13 @@ def make_handler(store):
                     sid = q.get("scenario") if find_scenario(data, q.get("scenario")) else None
                     return views.views(data, today(), int(q.get("months") or 12), q.get("group") or None, sid)
                 return self.guarded(vw)
+            if path in ("/spend", "/spend.html"):
+                return self.send(200, (UI / "spend.html").read_bytes(), "text/html; charset=utf-8")
+            if path == "/api/where-money-goes":  # ?group=&scenario=&cut=id,id: a what-if, writes nothing
+                q = {k: v[-1] for k, v in parse_qs(query).items()}
+                return self.guarded(lambda: spend.where_money_goes(
+                    store.money(), today(), q.get("group") or None, q.get("scenario") or None,
+                    {c for c in (q.get("cut") or "").split(",") if c}))
             if path == "/api/month-draft":  # ?month=YYYY-MM: the draft for "make a scenario from this month"; writes nothing
                 q = {k: v[-1] for k, v in parse_qs(query).items()}
 

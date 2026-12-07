@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Where the money goes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root { color-scheme: light; }
+body { margin: 0; font-size: 14px; }
+[hidden] { display: none !important; }
+:root {
+  --bg: #f3f5f7; --panel: #ffffff; --ink: #18212b; --muted: #5d6b79; --line: #dbe1e7;
+  --accent: #0f6f74; --accent-ink: #ffffff; --in: #1d7a3e; --out: #b23b2e; --warn: #a86400;
+  --scn: #6b3fc4; --scn-bg: #efe8fb; --cut-bg: #e7f4ec;
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-num: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11171d; --panel: #18212a; --ink: #e6ecf1; --muted: #93a2b1; --line: #2a3642;
+  --accent: #4fb8bc; --accent-ink: #0c1a1b; --in: #5cc785; --out: #f08474; --warn: #e3a64a;
+  --scn: #b49cf2; --scn-bg: #261d3d; --cut-bg: #162a20; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11171d; --panel: #18212a; --ink: #e6ecf1; --muted: #93a2b1; --line: #2a3642;
+  --accent: #4fb8bc; --accent-ink: #0c1a1b; --in: #5cc785; --out: #f08474; --warn: #e3a64a;
+  --scn: #b49cf2; --scn-bg: #261d3d; --cut-bg: #162a20; color-scheme: dark }
+
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); line-height: 1.45; }
+.wrap { max-width: 860px; margin: 0 auto; padding-block: 20px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+h1, h2 { font-family: var(--f-display); margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.1rem; }
+.num { font-family: var(--f-num); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.small { font-size: 0.8rem; }
+.label { font-size: 0.82rem; color: var(--muted); font-weight: 500; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; }
+button, nav.top a, select, input:not([type=checkbox]) { min-height: 40px; box-sizing: border-box; }
+button:hover { border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+button:focus-visible, select:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+select, input[type=text] { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; display: grid; gap: 10px; }
+.status { font-size: 0.85rem; color: var(--muted); }
+.status.err { color: var(--out); }
+nav.top { display: flex; flex-wrap: wrap; gap: 6px; }
+nav.top a { display: inline-flex; align-items: center; text-decoration: none; color: var(--ink); border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 14px; font-weight: 500; }
+nav.top a:hover { border-color: var(--accent); }
+nav.top a[aria-current="page"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 6px; }
+.pick { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.pick select { min-width: 0; max-width: 100%; }
+header > div { min-width: 0; }
+.scnNote { background: var(--scn-bg); border: 1px solid var(--scn); border-left-width: 6px; border-radius: 12px; padding: 10px 16px; }
+.scnNote b { color: var(--scn); }
+.errCard { display: none; border-color: var(--out); justify-items: start; }
+.errCard h2 { color: var(--out); }
+body.failed .errCard { display: grid; }
+body.failed .wrap > :not(nav):not(header):not(.errCard) { display: none; }
+body.failed .pickers, body.failed #status { display: none; }
+.big { font-family: var(--f-num); font-size: clamp(1.15rem, 5.4vw, 1.5rem); font-weight: 600; overflow-wrap: anywhere; }
+.lead { font-size: 1.05rem; font-weight: 600; line-height: 1.4; }
+.in { color: var(--in); } .out { color: var(--out); }
+.empty { padding: 12px 0; color: var(--muted); }
+
+/* a row you can tick: the whole row is the 40 px+ hit area */
+.rows { display: grid; gap: 2px; }
+.row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; min-height: 44px; padding: 4px 6px; border-radius: 8px; cursor: pointer; }
+.row:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.row.cut { background: var(--cut-bg); }
+.row input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.row .nm { min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.row.cut .nm { text-decoration: line-through; text-decoration-color: var(--muted); }
+.row .sub { grid-column: 2 / -1; font-size: 0.8rem; color: var(--muted); overflow-wrap: anywhere; }
+.row .amt { text-align: right; font-weight: 600; white-space: nowrap; }
+.row .amt small { display: block; font-weight: 400; color: var(--muted); font-size: 0.78rem; }
+.bar { grid-column: 2 / -1; height: 8px; border-radius: 4px; background: var(--c); min-width: 2px; }
+.cat .row { grid-template-columns: 28px minmax(0, 1fr) auto; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--c); margin-right: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+#whatif { position: sticky; top: 0; z-index: 5; border-color: var(--accent); box-shadow: 0 6px 20px rgba(0,0,0,0.12); }
+.cmp { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 14px; align-items: baseline; }
+.cmp .h { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; text-align: right; }
+.cmp .n { text-align: right; }
+.saveRow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.saveRow input { flex: 1 1 12em; min-width: 0; }
+.gap { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top" aria-label="Pages"><a href="/">Calendar</a><a href="/views">Views</a><a href="/spend" aria-current="page">Where the money goes</a></nav>
+  <header>
+    <div>
+      <h1>Where the money goes</h1>
+      <div class="status" id="status">Loading…</div>
+      <div class="pickers">
+        <label class="pick"><span class="label">View</span><select id="groupSel" aria-label="Show one group of accounts"><option value="">All</option></select></label>
+        <label class="pick"><span class="label">Open</span><select id="scnSel" aria-label="Open your plan or a scenario"><option value="">My plan</option></select></label>
+      </div>
+    </div>
+  </header>
+  <section class="panel errCard" id="errCard" role="alert" aria-label="Problem">
+    <h2>Can't read your data. Try again.</h2>
+    <div class="small muted" id="errWhy"></div>
+    <button id="retryBtn" class="primary">Retry</button>
+  </section>
+  <section class="scnNote" id="scnNote" hidden></section>
+
+  <section class="scnNote" id="savedNote" role="status" hidden></section>
+
+  <section class="panel" id="beBox" aria-label="Break-even"></section>
+
+  <section class="panel" id="whatif" aria-label="What if I cut this" hidden></section>
+
+  <section class="panel" aria-label="Monthly spending by category">
+    <h2>By category</h2>
+    <div class="small muted" id="catNote">Repeating bills in the plan, per month. Tick a category to see what cutting all of it would do.</div>
+    <div class="rows cat" id="catList"></div>
+  </section>
+
+  <section class="panel" aria-label="Repeating bills ranked by yearly cost">
+    <h2>Bills, biggest first</h2>
+    <div class="small muted">Repeating bills ranked by what they cost in a year. Tick one to see what cutting it would do. Nothing is saved to your plan.</div>
+    <div class="rows" id="billList"></div>
+  </section>
+</div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  function el(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+    e.append(...kids.flat().filter((x) => x != null));
+    return e;
+  }
+  const money = (n) => (n < 0 ? "−$" : "$") + Math.abs(Math.round(n)).toLocaleString("en-US");
+  const money2 = (n) => (n < 0 ? "−$" : "$") + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const sgn = (n, f) => (n > 0 ? "+" : n < 0 ? "−" : "") + (f || money)(Math.abs(n));
+  const REPEAT = { weekly: "every week", biweekly: "every 2 weeks", monthly: "monthly", quarterly: "every 3 months", semiannual: "every 6 months", yearly: "yearly" };
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { /* no storage */ } return null; };
+  let group = store("moneybeam-group") || "", scenario = store("moneybeam-scenario") || "";
+  let cut = new Set(), D = null, scnName = null, saved = null;
+
+  const cats = () => Object.fromEntries(D.categories.map((c) => [c.id, c]));
+  const catName = (id) => (cats()[id] || {}).name || "Uncategorized";
+  const catColor = (id) => (cats()[id] || {}).color || "#8a96a3";
+
+  function setStatus(t, err) { $("status").textContent = t; $("status").className = "status" + (err ? " err" : ""); }
+
+  function beText(b) {
+    if (b.side === "even") return "right at break-even";
+    return `${money(b.gap)}/month ${b.side} break-even`;
+  }
+  /** With a marker: "Without the pretend income you're $X/month below break-even. The $360 marker covers that." */
+  function markerLine(b) {
+    const m = b.markerName, amt = money(b.marker);
+    if (b.side === "even") return `Without the ${m} you're right at break-even. The ${amt} marker is on top of that.`;
+    const head = `Without the ${m} you're ${money(b.gap)}/month ${b.side} break-even.`;
+    if (b.side === "above") return `${head} The ${amt} marker is on top of that.`;
+    return head + (b.marker >= b.gap ? ` The ${amt} marker covers that.` : ` The ${amt} marker covers ${money(b.marker)} of that, ${money(b.gap - b.marker)} short.`);
+  }
+  function drawBreakEven() {
+    const w = D.whatIf, b = D.breakEven, a = w.breakEvenAfter, any = w.cut.length > 0;
+    const box = $("beBox"), cls = (x) => (x.side === "above" ? "in" : x.side === "below" ? "out" : "");
+    const note = `The plan brings in ${money(D.plan.in)} a month and spends ${money(D.plan.out)} on repeating bills: ${sgn(D.plan.net)} a month. One-off entries and moves between your accounts are not counted.`;
+    box.replaceChildren(el("h2", {}, "Break-even"),
+      b.hasMarker ? el("div", { class: "gap" }, el("span", { class: "lead " + cls(b) }, markerLine(b)))
+        : el("div", { class: "gap" }, el("span", {}, "You're "), el("span", { class: "big " + cls(b) }, beText(b))),
+      el("div", { class: "small muted" }, note + (b.hasMarker ? ` The ${b.markerName} (${money(b.marker)}/month) is a marker and is not counted as income.` : " Add an income item with “break-even” or “pretend” in its name or note to keep a marker here.")),
+      ...(any ? [el("div", { class: "gap" }, el("span", { class: "muted" }, "With your cuts: "), el("span", { class: "big " + cls(a) }, beText(a)))] : []));
+  }
+
+  function drawWhatIf() {
+    const w = D.whatIf, box = $("whatif");
+    box.hidden = !w.cut.length;
+    if (!w.cut.length) return;
+    const bal = (x) => (x.checking != null ? x.checking : x.net);
+    const hasChk = w.before.checking != null;
+    const cmp = (label, a, b) => [el("span", {}, label), el("span", { class: "num n muted" }, money(a)), el("span", { class: "num n" }, money(b))];
+    const name = el("input", { type: "text", "aria-label": "Name for the scenario", maxlength: "80" });
+    name.value = scnName != null ? scnName : `Cut ${w.cut.length} bill${w.cut.length === 1 ? "" : "s"}`;
+    name.oninput = () => { scnName = name.value; };
+    const save = el("button", { class: "primary" }, "Save as scenario");
+    save.onclick = () => saveScenario(name.value, save);
+    const clear = el("button", {}, "Clear");
+    clear.onclick = () => { cut = new Set(); scnName = null; load().catch(fail); };
+    box.replaceChildren(el("h2", {}, "What if I cut this"),
+      el("div", {}, el("span", { class: "big in" }, money(w.perMonthSaved)), el("span", { class: "muted" }, ` a month, ${money(w.yearlySaved)} a year, from ${w.cut.length} bill${w.cut.length === 1 ? "" : "s"}`)),
+      el("div", { class: "cmp" }, el("span", {}), el("span", { class: "h" }, "Now"), el("span", { class: "h" }, "With cuts"),
+        ...cmp("Net per month", w.netBefore, w.netAfter),
+        ...cmp(hasChk ? "Checking in 12 months" : "Net worth in 12 months", bal(w.before), bal(w.after)),
+        ...(hasChk ? cmp("Net worth in 12 months", w.before.net, w.after.net) : [])),
+      el("div", { class: "small muted" }, `Net per month changes by ${sgn(w.netChange)}. This is a what-if: your plan is not changed.`),
+      el("div", { class: "saveRow" }, name, save, clear),
+      el("div", { class: "small out", id: "saveMsg" }));
+  }
+
+  async function saveScenario(name, btn) {
+    const w = D.whatIf;
+    btn.disabled = true;
+    try {
+      const open = D.scenarios.find((s) => s.id === scenario);
+      const from = open ? open.from : D.today;
+      const r = await fetch("/api/scenarios", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, from, items: w.items }) });
+      const j = await r.json();
+      if (!r.ok || j.error) throw new Error(j.error || "try again");
+      saved = `Saved as the scenario “${j.name}”, from ${MON[+j.from.slice(5, 7) - 1]} ${+j.from.slice(8)}. Open it with the Open picker. Your plan is unchanged.`;
+      cut = new Set(); scnName = null;
+      await load();
+    } catch (e) { const m = $("saveMsg"); if (m) m.textContent = "Couldn't save: " + e.message; else fail(e); }
+    btn.disabled = false;
+  }
+
+  function tick(ids, on) {
+    ids.forEach((i) => (on ? cut.add(i) : cut.delete(i)));
+    saved = null;
+    load().catch(fail);
+  }
+
+  function drawCats() {
+    const list = $("catList"), act = D.actual;
+    if (!D.byCategory.length) { list.replaceChildren(el("div", { class: "empty" }, "No repeating bills yet.")); return; }
+    const max = Math.max(1, ...D.byCategory.map((c) => c.perMonth));
+    $("catNote").textContent = "Repeating bills in the plan, per month, biggest first. Tick a category to see what cutting all of it would do."
+      + (act ? ` “Last month” is what really went out in ${MON[+act.month.slice(5) - 1]}.` : "");
+    list.replaceChildren(...D.byCategory.flatMap((c) => {
+      const ids = D.bills.filter((b) => b.category === c.category).map((b) => b.id);
+      const all = ids.every((i) => cut.has(i)), cb = el("input", { type: "checkbox", "aria-label": "Cut all of " + catName(c.category) });
+      cb.checked = all;
+      cb.onchange = () => tick(ids, cb.checked);
+      const real = act ? act.cats[c.category] : null;
+      const row = el("label", { class: "row" + (all ? " cut" : "") }, cb,
+        el("span", { class: "nm" }, el("i", { class: "dot", style: `--c:${catColor(c.category)}` }), catName(c.category)),
+        el("span", { class: "num amt" }, money(c.perMonth) + "/mo", el("small", {}, money(c.yearly) + "/yr")),
+        el("div", { class: "bar", style: `--c:${catColor(c.category)};width:${Math.max(1, c.perMonth / max * 100)}%` }),
+        act ? el("span", { class: "sub" }, real != null ? `Last month: ${money(real)} actual` : "Last month: nothing spent") : null);
+      return [row];
+    }));
+  }
+
+  function drawBills() {
+    const list = $("billList");
+    if (!D.bills.length) { list.replaceChildren(el("div", { class: "empty" }, "No repeating bills yet.")); return; }
+    list.replaceChildren(...D.bills.map((b) => {
+      const cb = el("input", { type: "checkbox", "aria-label": "Cut " + b.name });
+      cb.checked = cut.has(b.id);
+      cb.onchange = () => tick([b.id], cb.checked);
+      return el("label", { class: "row" + (cb.checked ? " cut" : "") }, cb,
+        el("span", { class: "nm" }, b.name),
+        el("span", { class: "num amt" }, money(b.yearly) + "/yr", el("small", {}, money(b.perMonth) + "/mo")),
+        el("span", { class: "sub" }, `${money2(b.amount)} ${REPEAT[b.repeat] || b.repeat} · from ${b.account || "?"}`));
+    }));
+  }
+
+  let seq = 0;
+  async function load() {
+    const mine = ++seq, u = new URLSearchParams();
+    if (group) u.set("group", group); if (scenario) u.set("scenario", scenario); if (cut.size) u.set("cut", [...cut].join(","));
+    const r = await fetch("/api/where-money-goes?" + u), j = await r.json();
+    if (mine !== seq) return;
+    if (!r.ok || j.error) throw new Error(j.error || "try again");
+    if (group && !j.groups.includes(group)) { group = ""; store("moneybeam-group", ""); return load(); }
+    if (scenario && !j.scenario) { scenario = ""; store("moneybeam-scenario", ""); return load(); }
+    cut = new Set(j.whatIf.cut); // bills that are gone (another group, another scenario) drop out
+    D = j; document.body.classList.remove("failed");
+    $("groupSel").replaceChildren(el("option", { value: "" }, "All"), ...D.groups.map((g) => el("option", { value: g }, g))); $("groupSel").value = group;
+    $("scnSel").replaceChildren(el("option", { value: "" }, "My plan"), ...D.scenarios.map((s) => el("option", { value: s.id }, s.name))); $("scnSel").value = scenario;
+    const sc = D.scenarios.find((s) => s.id === scenario);
+    $("scnNote").hidden = !sc; if (sc) $("scnNote").replaceChildren("Scenario: ", el("b", {}, sc.name), ". These are the scenario's own bills.");
+    setStatus(`${D.bills.length} repeating bill${D.bills.length === 1 ? "" : "s"}, ${money(D.total.yearly)} a year${group ? ", " + group : ""}.`);
+    $("savedNote").hidden = !saved; $("savedNote").textContent = saved || "";
+    drawBreakEven(); drawWhatIf(); drawCats(); drawBills();
+  }
+  function fail(e) {
+    if (D) return setStatus("Couldn't load: " + e.message, true);
+    document.body.classList.add("failed"); $("errWhy").textContent = e.message || ""; $("retryBtn").focus();
+  }
+  $("retryBtn").onclick = () => { document.body.classList.remove("failed"); setStatus("Loading…"); load().catch(fail); };
+  $("groupSel").onchange = () => { group = $("groupSel").value; store("moneybeam-group", group); cut = new Set(); load().catch(fail); };
+  $("scnSel").onchange = () => { scenario = $("scnSel").value; store("moneybeam-scenario", scenario); cut = new Set(); load().catch(fail); };
+  // Links that open a state (pictures, bookmarks): ?group=NAME &scenario=ID &cut=id,id &theme=dark|light
+  const Q = new URLSearchParams(location.search);
+  if (Q.get("theme") === "dark" || Q.get("theme") === "light") document.documentElement.setAttribute("data-theme", Q.get("theme"));
+  if (Q.has("group")) group = Q.get("group");
+  if (Q.has("scenario")) scenario = Q.get("scenario");
+  if (Q.get("cut")) cut = new Set(Q.get("cut").split(",").filter(Boolean));
+  load().catch(fail);
+})();
+</script>
+</body>
+</html>

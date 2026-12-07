@@ -38,6 +38,8 @@ SEED = {
         {"id": "pay", "kind": "deposit", "name": "Paycheck", "amount": 1500, "start": "2026-06-05", "repeat": "biweekly", "category": "work", "account": "chk"},
         {"id": "gig", "kind": "deposit", "name": "Tutoring", "amount": 80, "start": "2026-06-03", "repeat": "weekly", "category": "gig", "account": "chk", "goal": True},
         {"id": "snapin", "kind": "deposit", "name": "SNAP", "amount": 250, "start": "2026-06-04", "repeat": "monthly", "category": "food", "account": "snap"},
+        {"id": "pretend", "kind": "deposit", "name": "pretend income", "amount": 360, "start": "2026-06-01", "repeat": "monthly", "category": "work", "account": "chk",
+         "note": "Fake amount of money inserted to show roughly where the curve starts to go positive."},
         {"id": "refund", "kind": "deposit", "name": "Tax refund", "amount": 640, "start": "2026-06-18", "repeat": "once", "category": "work", "account": "chk", "note": "Federal, filed in April"},
         {"id": "rent", "kind": "bill", "name": "Rent", "amount": 1300, "start": "2026-06-01", "repeat": "monthly", "category": "home", "account": "chk"},
         {"id": "power", "kind": "bill", "name": "Electric", "amount": 95, "start": "2026-06-17", "repeat": "monthly", "category": "util", "account": "chk"},

@@ -246,3 +246,23 @@ def test_uncoded_warning_shows_its_text_and_no_reimport_even_if_it_says_dmy(site
     page.wait_for_selector("#impOut:not([hidden])")
     assert "Warning: please try DMY maybe" in page.text_content("#impOut")
     assert page.locator("#impOut .reimport").count() == 0
+
+
+def test_where_the_money_goes_tick_and_save(site):
+    page, store = site
+    port = page.url.split(":")[2].split("/")[0]
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(f"http://127.0.0.1:{port}/spend")
+    page.wait_for_selector("#billList .row")
+    assert page.inner_text("#beBox").count("break-even") >= 1
+    assert page.locator("#whatif").is_hidden()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("#billList .row", has_text="Streaming").click()
+    page.wait_for_selector("#whatif:not([hidden])")
+    assert "$216 a year" in page.inner_text("#whatif")
+    n = len(store.money()["items"])
+    page.click("#whatif button.primary")
+    page.wait_for_selector("#savedNote:has-text('Saved')")
+    m = store.money()
+    assert len(m["items"]) == n and "stream" in {i["id"] for i in m["items"]}  # the plan is untouched
+    assert len(m["scenarios"]) == 1 and "stream" not in {i["id"] for i in m["scenarios"][0]["items"]}
