@@ -119,15 +119,20 @@ def do_import_actuals(a):
         st = Store(a.data)
         kw = {"account": a.account, "file": Path(a.file).name, "dry_run": a.dry_run}
         if a.file.lower().endswith(".csv"):
-            res = st.import_csv(text, **kw)
+            res = st.import_csv(text, date_order=a.date_order, **kw)
         else:
-            res = st.import_actuals(json.loads(text), **kw)
+            payload = json.loads(text)
+            if a.date_order and isinstance(payload, dict):
+                payload["dateOrder"] = a.date_order
+            res = st.import_actuals(payload, **kw)
     except (OSError, ValueError, Invalid) as e:  # Invalid is a ValueError
         print(f"not imported: {e}", file=sys.stderr)
         return 1
     print(("dry run, nothing saved: would add" if a.dry_run else "added") + f" {res['added']} of {res['total']} transactions "
           f"to {res['account']}; skipped {res['skipped']} as duplicates"
           + (f"; skipped {res['zeroSkipped']} zero-amount rows" if res["zeroSkipped"] else ""))
+    for w in res.get("warnings", []):
+        print(f"warning: {w}", file=sys.stderr)
     for u in res["unknownCategories"]:
         print(f"unknown category left empty: {u['name']} ({u['rows']} rows)")
     if res["batch"]:
@@ -160,6 +165,8 @@ def main(argv=None):
     ia = sub.add_parser("import-actuals", help="import real transactions from a statement (JSON or CSV)")
     ia.add_argument("file")
     ia.add_argument("--account", help="account id or name (needed for CSV; overrides the JSON file's account)")
+    ia.add_argument("--date-order", choices=["MDY", "DMY"], type=str.upper,
+                    help="how 1/2/24 is read: MDY (month first, the default) or DMY (day first); YYYY-MM-DD always works")
     ia.add_argument("--dry-run", action="store_true", help="print what would happen, save nothing")
     ia.add_argument("--data", default=DEFAULT_PATH, help="the data file")
     a = ap.parse_args(argv)

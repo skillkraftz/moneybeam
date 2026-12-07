@@ -241,3 +241,29 @@ def test_item_start_before_2000_refused(st):
     with pytest.raises(Invalid, match="2000-01-01"):
         clean_item({**base, "start": "1999-12-31"}, st.money())
     assert clean_item({**base, "start": "2000-01-01"}, st.money())["start"] == "2000-01-01"
+
+
+def test_date_order_dmy_and_iso(st):
+    csv = "date,amount,description\n1/2/24,-5,A\n13/2/2024,-6,B\n2024-03-04,-7,C\n"
+    r = st.import_csv(csv, "checking", date_order="DMY")
+    assert r["warnings"] == []
+    assert [x["date"] for x in st.money()["actuals"]] == ["2024-02-01", "2024-02-13", "2024-03-04"]
+
+
+def test_date_order_default_is_month_first_with_warning_and_strict_mdy(st):
+    csv = "date,amount,description\n1/2/24,-5,A\n13/2/2024,-6,B\n"
+    r = st.import_csv(csv, "checking", dry_run=True)
+    assert len(r["warnings"]) == 1 and "--date-order DMY" in r["warnings"][0]
+    from moneybeam.actuals import parse_csv
+    assert [t["date"] for t in parse_csv(csv)["transactions"]] == ["2024-01-02", "2024-02-13"]
+    with pytest.raises(Invalid):
+        st.import_csv(csv, "checking", date_order="MDY")  # explicit month-first: 13/2 is not a date
+    with pytest.raises(Invalid):
+        st.import_csv(csv, "checking", date_order="XYZ")
+    assert st.import_csv("date,amount,description\n1/2/24,-5,A\n", "checking", dry_run=True)["warnings"] == []
+
+
+def test_date_order_in_json(st):
+    r = st.import_actuals(dict(account="checking", dateOrder="DMY", statementEnd="31/01/2024",
+                               transactions=[dict(date="2/1/2024", amount=-3, description="x")]))
+    assert st.money()["actuals"][0]["date"] == "2024-01-02" and st.money()["imports"][0]["statementEnd"] == "2024-01-31"

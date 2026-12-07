@@ -163,8 +163,11 @@ def make_handler(store):
                     raw = self.raw().decode("utf-8-sig")
                     kw = {"source": q.get("source") or None, "file": q.get("file") or None, "dry_run": q.get("dry") == "1"}
                     if "csv" in (self.headers.get("Content-Type") or ""):
-                        return store.import_csv(raw, q.get("account"), **kw)
-                    return store.import_actuals(json.loads(raw or "{}"), account=q.get("account") or None, **kw)
+                        return store.import_csv(raw, q.get("account"), date_order=q.get("dateOrder") or None, **kw)
+                    payload = json.loads(raw or "{}")
+                    if q.get("dateOrder") and isinstance(payload, dict):
+                        payload["dateOrder"] = q["dateOrder"]
+                    return store.import_actuals(payload, account=q.get("account") or None, **kw)
                 return self.guarded(imp)
             if parts[1] == "goals":
                 return self.guarded(lambda: store.set_goals(self.body()))
