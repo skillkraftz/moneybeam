@@ -305,7 +305,7 @@ class Store:
         with self.lock:
             m = self.money()
             try:
-                acct, batch, rows, unknown, zero, warnings = prepare(m, payload, account, source, file)
+                acct, batch, rows, unknown, zero, warnings, details = prepare(m, payload, account, source, file)
             except BadImport as e:
                 raise Invalid(str(e)) from None
             have = {}
@@ -319,7 +319,7 @@ class Store:
                 else:
                     add.append(r)
             res = {"account": acct, "total": len(rows), "added": len(add), "skipped": skipped, "zeroSkipped": zero,
-                   "unknownCategories": unknown, "warnings": warnings, "dryRun": bool(dry_run), "batch": None}
+                   "unknownCategories": unknown, "warnings": warnings, "warningDetails": details, "dryRun": bool(dry_run), "batch": None}
             # nothing new: a batch is still recorded when it carries a statement end (covered-through and the
             # re-anchor offer follow it); a count-0 batch has no rows to undo
             if dry_run or (not add and not batch.get("statementEnd")):

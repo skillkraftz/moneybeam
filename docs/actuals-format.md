@@ -19,7 +19,7 @@ This is the contract for `moneybeam import-actuals FILE [--account ID] [--dry-ru
 
 A header row, then `date,amount,description[,category]`. The account is chosen at import time (`--account`, or the dialog).
 Instead of `amount`, a file may have two columns: `debit`/`withdrawal` (money out) and `credit`/`deposit` (money in); they become one signed amount.
-Column names are case-insensitive; `memo`, `payee` and `details` also work for description. Dates may also be `MM/DD/YYYY` (or `M/D/YY`); `YYYY-MM-DD` is always understood. For day-first files pass `--date-order DMY` (CLI), `?dateOrder=DMY` (API) or `"dateOrder": "DMY"` (JSON); `MDY` is the default. With no order given, a row like `13/2/24` is read day-first (nothing else fits), and if the file also has ambiguous dates like `1/2/24` the import prints a warning suggesting the flag. `$`, thousands commas and `(12.34)` (negative) are understood.
+Column names are case-insensitive; `memo`, `payee` and `details` also work for description. Dates may also be `MM/DD/YYYY` (or `M/D/YY`); `YYYY-MM-DD` is always understood. For day-first files pass `--date-order DMY` (CLI), `?dateOrder=DMY` (API) or `"dateOrder": "DMY"` (JSON); `MDY` is the default. With no order given, a row like `13/2/24` is read day-first (nothing else fits), and if the file also has ambiguous dates like `1/2/24` the import prints a warning suggesting the flag. The result's `warnings` are texts; `warningDetails` is a parallel list with `{"code": "dmy-likely", "count": N, "ambiguous": M, "example": "13/06/2026"}` for a warning that has a code (else `null`), so a screen can word it itself. `$`, thousands commas and `(12.34)` (negative) are understood.
 
 ## Duplicates and undo
 

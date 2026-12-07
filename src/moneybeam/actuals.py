@@ -70,6 +70,7 @@ def parse_date(s, order=None, seen=None):
         if seen is not None and order is None:
             if a > 12 >= b:
                 seen["dmy"] = seen.get("dmy", 0) + 1
+                seen.setdefault("example", t)
             elif a != b and a <= 12 and b <= 12:
                 seen["ambiguous"] = seen.get("ambiguous", 0) + 1
         d, mo = (a, b) if day_first else (b, a)
@@ -84,11 +85,15 @@ def parse_date(s, order=None, seen=None):
 
 
 def date_warnings(seen):
+    """(texts, details): the human text for each warning, and a parallel list of {"code", ...} (None for a warning
+    without a code) so a screen can word it itself instead of matching the text."""
     if seen.get("dmy") and seen.get("ambiguous"):
-        return [f"{seen['ambiguous']} dates such as 1/2/24 could be day-first, but {seen['dmy']} rows are clearly "
-                "day-first (day over 12): all were read month-first except those; if the file is day-first, "
-                "import again with --date-order DMY (dateOrder: \"DMY\")"]
-    return []
+        n, amb = seen["dmy"], seen["ambiguous"]
+        text = (f"{amb} {'date' if amb == 1 else 'dates'} such as 1/2/24 could be day-first, but {n} "
+                f"{'row is' if n == 1 else 'rows are'} clearly day-first (day over 12): all were read month-first "
+                "except those; if the file is day-first, import again with --date-order DMY (dateOrder: \"DMY\")")
+        return [text], [{"code": "dmy-likely", "count": n, "ambiguous": amb, "example": seen.get("example", "")}]
+    return [], []
 
 
 def _col(head, names):
@@ -125,7 +130,8 @@ def parse_csv(text, order=None):
         if c is not None:
             row["category"] = cell(c)
         out.append(row)
-    out = {"transactions": out, "warnings": date_warnings(seen)}
+    texts, details = date_warnings(seen)
+    out = {"transactions": out, "warnings": texts, "warningDetails": details}
     if order:
         out["dateOrder"] = order
     return out
@@ -185,5 +191,9 @@ def prepare(m, payload, account=None, source=None, file=None):
     if payload.get("endBalance") not in (None, ""):
         batch["endBalance"] = parse_amount(payload["endBalance"], "endBalance")
     warnings = list(payload.get("warnings") or []) if isinstance(payload.get("warnings"), list) else []
-    warnings += date_warnings(seen)
-    return acct["id"], batch, rows, [{"name": k, "rows": v} for k, v in unknown.items()], zero, warnings
+    given = payload.get("warningDetails") if isinstance(payload.get("warningDetails"), list) else []
+    details = [given[i] if i < len(given) and isinstance(given[i], dict) else None for i in range(len(warnings))]
+    texts, more = date_warnings(seen)
+    warnings += texts
+    details += more
+    return acct["id"], batch, rows, [{"name": k, "rows": v} for k, v in unknown.items()], zero, warnings, details

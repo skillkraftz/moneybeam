@@ -114,6 +114,7 @@ td.in, .num.in { color: var(--in); } .num.out { color: var(--out); }
 .sortbtn[aria-pressed="true"] { color: var(--accent); }
 #txTable tbody tr { cursor: pointer; }
 #txTable td.desc { max-width: 22em; overflow: hidden; text-overflow: ellipsis; }
+.importResult .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .importResult { border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: 8px; padding: 8px 12px; display: grid; gap: 2px; }
 .batches { display: grid; gap: 6px; margin-top: 10px; }
 .batch { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; padding: 6px 0; border-top: 1px solid var(--line); }
@@ -497,6 +498,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
     <h2>Import transactions</h2>
     <div class="field"><label for="impFile">Statement file (.json or .csv)</label><input id="impFile" type="file" accept=".json,.csv,application/json,text/csv"></div>
     <div class="field" id="impAccWrap" hidden><label for="impAcc">Account for this CSV</label><select id="impAcc"></select></div>
+    <div class="field"><label for="impOrder">Dates are</label><select id="impOrder"><option value="MDY">month first (6/12/24 = June 12)</option><option value="DMY">day first (6/12/24 = 6 December)</option></select></div>
     <p class="small muted" style="margin:0">A .json file names its own account. Rows already stored are skipped, so importing the same file twice adds nothing.</p>
     <div class="importResult" id="impOut" hidden></div>
     <div class="actions"><button type="button" id="impClose">Close</button><button type="submit" class="primary" id="impGo">Import</button></div>
@@ -988,29 +990,56 @@ tfoot td { font-weight: 600; border-bottom: none; }
 
   // import: a .json file names its account; a .csv needs one chosen here
   const impIsCsv = () => { const f = $("impFile").files[0]; return !!f && /\.csv$/i.test(f.name); };
-  function showImportResult(box, r, prefix) {
-    box.replaceChildren(el("b", {}, prefix || (r.dryRun ? "Would add" : "Imported")), el("span", {}, `Added ${r.added} of ${r.total} transactions to ${accNameOf(r.account)}.`),
-      el("span", { class: r.skipped ? "" : "muted" }, `Skipped as duplicates: ${r.skipped}.`),
-      ...(r.unknownCategories.length ? [el("span", { style: "color:var(--warn)" }, "Unknown categories, left empty: " + r.unknownCategories.map((u) => `${u.name} (${u.rows})`).join(", "))] : []));
+  let lastImp = null; // the file just imported (name, text, csv, account), kept so "Re-import as day first" can send it again
+  const detailOf = (r, i) => (r.warningDetails || [])[i] || null; // a warning's code, if it has one (never match the text)
+  const isDayFirst = (d) => !!d && d.code === "dmy-likely";
+  function warningText(w, d) { // plain words for a coded warning, else the API's text
+    if (isDayFirst(d)) { const n = d.count; return `${n} ${n === 1 ? "row looks" : "rows look"} day-first${d.example ? ` (like ${d.example})` : ""}. If your bank writes day first, re-import as day first.`; }
+    return w;
+  }
+  function showImportResult(box, r, prefix, again) {
+    const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+    const lines = [el("b", {}, prefix || (r.dryRun ? "Would add" : "Imported")),
+      el("span", {}, `${n(r.added, "row", "rows")} added to ${accNameOf(r.account)} (the file had ${n(r.total, "row", "rows")}).`),
+      el("span", { class: r.skipped ? "" : "muted" }, `${n(r.skipped, "duplicate", "duplicates")} skipped (already stored).`),
+      el("span", { class: r.zeroSkipped ? "" : "muted" }, `${n(r.zeroSkipped || 0, "zero-amount row", "zero-amount rows")} skipped.`),
+      ...(r.unknownCategories.length ? [el("span", { style: "color:var(--warn)" }, "Unknown categories, left empty: " + r.unknownCategories.map((u) => `${u.name} (${u.rows})`).join(", "))] : []),
+      ...(r.warnings || []).map((w, i) => el("span", { class: "impWarn", style: "color:var(--warn)" }, "Warning: " + warningText(w, detailOf(r, i))))];
+    if (again && (r.warnings || []).some((w, i) => isDayFirst(detailOf(r, i)))) lines.push(el("div", { class: "btns" }, el("button", { type: "button", class: "reimport" }, "Re-import as day first")));
+    box.replaceChildren(...lines);
     box.hidden = false;
   }
-  $("importBtn").onclick = () => { if (!S) return; $("impFile").value = ""; $("impOut").hidden = true; $("impAccWrap").hidden = true;
+  $("importBtn").onclick = () => { if (!S) return; $("impFile").value = ""; $("impOut").hidden = true; $("impAccWrap").hidden = true; $("impOrder").value = "MDY"; lastImp = null;
     $("impAcc").replaceChildren(...accounts().map((x) => el("option", { value: x.id }, accLabel(x)))); $("impAcc").value = accOf(""); $("impBg").hidden = false; };
   $("impFile").onchange = () => { $("impAccWrap").hidden = !impIsCsv(); $("impOut").hidden = true; };
   const closeImp = () => { $("impBg").hidden = true; };
   $("impClose").onclick = closeImp; $("impBg").addEventListener("click", (e) => { if (e.target === $("impBg")) closeImp(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("impBg").hidden) closeImp(); });
-  $("impSheet").addEventListener("submit", async (e) => { e.preventDefault();
-    const f = $("impFile").files[0]; if (!f) { setStatus("Choose a .json or .csv file first.", true); return; }
+  async function runImport(f, order, prefix) {
     try {
-      const text = await f.text(), csv = impIsCsv(), u = new URLSearchParams({ file: f.name }); if (csv) u.set("account", $("impAcc").value);
+      const text = await f.text(), csv = f.csv, u = new URLSearchParams({ file: f.name }); if (csv) u.set("account", f.account); if (order === "DMY") u.set("dateOrder", "DMY");
       const r = await fetch("/api/imports?" + u, { method: "POST", headers: { "Content-Type": csv ? "text/csv" : "application/json" }, body: text });
       const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "try again");
-      showImportResult($("impOut"), j); showImportResult($("importResult"), j);
+      lastImp = { f, order };
+      showImportResult($("impOut"), j, prefix, true); showImportResult($("importResult"), j, prefix);
+      const rb = $("impOut").querySelector(".reimport"); if (rb) rb.onclick = () => reimportDayFirst(j);
       $("impFile").value = ""; $("impAccWrap").hidden = true;
       try { await load(`Imported ${j.added} transactions.`); }
       catch (e2) { const m = `The import worked (${j.added} added), but the page could not reload: ${e2.message}. Reload the page to see them.`; setStatus(m, true); $("impOut").append(el("span", { style: "color:var(--out)" }, m)); } // the sheet covers the status line, so say it there too
-    } catch (err) { setStatus("Couldn't import: " + err.message, true); $("impOut").replaceChildren(el("b", { style: "color:var(--out)" }, "Not imported"), el("span", {}, err.message)); $("impOut").hidden = false; } });
+    } catch (err) { setStatus("Couldn't import: " + err.message, true); $("impOut").replaceChildren(el("b", { style: "color:var(--out)" }, "Not imported"), el("span", {}, err.message)); $("impOut").hidden = false; }
+  }
+  async function reimportDayFirst(j) { // undo this batch, then send the same file again, day first
+    if (!lastImp) return;
+    const { f } = lastImp;
+    try { if (j.batch) await api("DELETE", "/api/imports/" + encodeURIComponent(j.batch)); }
+    catch (err) { setStatus("Couldn't undo the first import: " + err.message, true); $("impOut").append(el("span", { style: "color:var(--out)" }, "Couldn't undo the first import, so nothing was re-imported: " + err.message)); return; }
+    $("impOrder").value = "DMY";
+    await runImport(f, "DMY", "Re-imported, day first");
+  }
+  $("impSheet").addEventListener("submit", async (e) => { e.preventDefault();
+    const file = $("impFile").files[0]; if (!file) { setStatus("Choose a .json or .csv file first.", true); return; }
+    await runImport({ name: file.name, csv: impIsCsv(), account: $("impAcc").value, text: () => file.text() }, $("impOrder").value);
+  });
 
   // ---------- the local JSON API ----------
   function setStatus(t, err) { $("status").textContent = t; $("status").className = "status" + (err ? " err" : ""); }
