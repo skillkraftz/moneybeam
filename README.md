@@ -9,7 +9,7 @@ A small web page on your own machine (light or dark, like your device). It shows
 
 Top: **Calendar | Views**, then **Options** (View, Open, New scenario, Make a scenario from this month), the month arrows and **Today**, and the add buttons (+ Deposit, + Bill, + Transfer, + Spent / + Got). Below: warnings and the summary, then the month as a grid: dots per day (green in, red out, hollow transfer), the day's net under them (short, like −1.8k), today outlined, a red corner when checking is below $0. Tap a day to see its entries and balance under the grid; tap an entry to change or delete it in a sheet (right), **+ Add on this day** to add. **Show the whole month** opens the full list. If the data can't be loaded the page says "Can't read your data" with a **Retry** button; a new empty file says "Nothing here yet. Start with + Deposit or + Bill."
 
-Open it over Tailscale: `moneybeam ui --tailscale` (HTTPS port 8444, tailnet only; `moneybeam ui --off` stops it).
+Open it over Tailscale: `moneybeam ui --tailscale` (HTTPS port 8441, tailnet only; `moneybeam ui --off` stops it).
 
 ## Desktop
 ![month calendar](https://raw.githubusercontent.com/skillkraftz/moneybeam/488859bd42f0efd11faa7189cfe799b411f44605/docs/img/readme/desktop-calendar.png)
@@ -36,7 +36,7 @@ Try any of this without touching your data: `moneybeam demo --port 3199` serves 
 - `moneybeam update`, `version`, `help`, `remove` (removes the service). Tests: `hyperbeam moneybeam test` (runs in the lab).
 
 ## Where the data lives
-`~/.local/share/moneybeam/money.json`, outside the repo (back it up yourself). Never commit it. Tests and the screenshots use made-up data (`scripts/*_shot.py`).
+`~/.local/share/moneybeam/money.json`, outside the repo. Before the first write each day moneybeam copies it to `money.json.bak-YYYYMMDD` beside it and keeps the last 14 (a copy on the same disk: back the folder up elsewhere too). Never commit it. Tests and the screenshots use made-up data (`scripts/*_shot.py`).
 
 ## Status
 Prototype. Decisions are in docs/decisions/ (docs/DECISIONS.md is the index).

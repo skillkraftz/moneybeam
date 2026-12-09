@@ -65,7 +65,7 @@ def main():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     sc = json.load(urllib.request.urlopen(urllib.request.Request(url + "api/scenarios", method="POST", data=json.dumps(
-        {"name": "Rent up from July", "from": "2026-07-01"}).encode())))["id"]
+        {"name": "Rent up from July", "from": "2026-07-01"}).encode(), headers={"Content-Type": "application/json"})))["id"]
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         br = pw.chromium.launch()

@@ -1,6 +1,7 @@
 """Account kinds, groups, transfers, warnings and the group filter (made-up data, temp HOME)."""
 import json
-from datetime import date
+import re
+from datetime import date, datetime
 
 import pytest
 
@@ -149,16 +150,17 @@ def test_old_file_migrates_and_is_backed_up_once(tmp_path):
     baks = [f for f in tmp_path.iterdir() if ".bak-" in f.name]
     assert len(baks) == 1 and json.loads(baks[0].read_text()) == OLD  # an exact copy of the old file
     st.upsert("accounts", {"name": "Another", "balance": 1, "asOf": "2026-06-01"})
-    assert len([f for f in tmp_path.iterdir() if ".bak-" in f.name]) == 1  # not again
+    assert len([f for f in tmp_path.iterdir() if re.search(r"\.bak-\d{8}-\d{6}$", f.name)]) == 1  # no second migration copy (the daily one is separate)
     saved = json.loads(p.read_text())["money"]
     assert saved["accounts"][0]["kind"] == "checking" and saved["goals"]["saveTarget"] == 9000
 
 
-def test_new_file_gets_no_backup(tmp_path):
+def test_new_file_gets_only_the_daily_backup(tmp_path):
     st = Store(tmp_path / "money.json")
     st.upsert("accounts", {"name": "Checking", "balance": 1, "asOf": "2026-06-01"})
     st.upsert("accounts", {"name": "Card", "kind": "credit", "balance": 40, "group": " Business B ", "inOnly": 1, "asOf": "2026-06-01"})
-    assert [f.name for f in tmp_path.iterdir()] == ["money.json"]
+    assert sorted(f.name for f in tmp_path.iterdir() if f.name != "money.json") == [
+        datetime.now().strftime("money.json.bak-%Y%m%d")]  # no migration copy; the daily one only
     a = st.money()["accounts"]
     assert a[1]["group"] == "Business B" and a[1]["inOnly"] is True and a[0]["group"] == "Personal"
 

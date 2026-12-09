@@ -90,7 +90,7 @@ def test_api_end_to_end(tmp_path, seed, monkeypatch):
         assert st["month"]["in"] == 500 and st["month"]["out"] == 300 and st["today"] == "2026-06-10"
         assert st["balances"]["2026-06-10"] == 600  # 100 + 500 (06-03); the 06-01 rent is on the asOf day, already in the balance
         req = urllib.request.Request(base + "/api/items", method="POST", data=json.dumps(
-            {"kind": "bill", "name": "Bad", "amount": "x", "start": "2026-06-01"}).encode())
+            {"kind": "bill", "name": "Bad", "amount": "x", "start": "2026-06-01"}).encode(), headers={"Content-Type": "application/json"})
         with pytest.raises(urllib.error.HTTPError) as e:
             urllib.request.urlopen(req)
         assert e.value.code == 400

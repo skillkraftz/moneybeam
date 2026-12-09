@@ -137,12 +137,28 @@ class Store:
         full.update(m)
         return migrate(full)
 
+    KEEP_BACKUPS = 14
+
+    def daily_backup(self):
+        """Before the first write of each day copy the file to money.json.bak-YYYYMMDD; keep the last 14 of those."""
+        if not self.path.exists():
+            return
+        dest = self.path.with_name(self.path.name + datetime.now().strftime(".bak-%Y%m%d"))
+        if not dest.exists():
+            shutil.copy2(self.path, dest)
+        daily = sorted(p for p in self.path.parent.glob(self.path.name + ".bak-*")
+                       if re.fullmatch(r"\d{8}", p.name[len(self.path.name) + 5:]))
+        for old in daily[:-self.KEEP_BACKUPS]:
+            old.unlink(missing_ok=True)
+
     def save_money(self, money):
         with self.lock:
             allv = self.load_all()
             if self.path.exists() and is_old(allv.get(AREA, {})):  # the first write to an old file keeps a copy
                 shutil.copy2(self.path, self.path.with_name(
                     self.path.name + datetime.now().strftime(".bak-%Y%m%d-%H%M%S")))
+            if not (self.path.exists() and is_old(allv.get(AREA, {}))):  # (an old file already got its own copy above)
+                self.daily_backup()
             allv[AREA] = money
             self.path.parent.mkdir(parents=True, exist_ok=True)
             fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".money-", suffix=".tmp")
@@ -169,7 +185,15 @@ class Store:
             m = self.money()
             sc = self.scenario_of(m, scenario) if coll == "items" and scenario else None
             rows = sc["items"] if sc else m[coll]
-            obj = CLEAN[coll](dict(obj), m)
+            obj = dict(obj)
+            if obj.pop("_patch", False):  # a partial save: only the fields that changed, merged onto the current row
+                cur = next((r for r in rows if r["id"] == obj.get("id")), None)
+                if cur is None and sc:  # a plan item the scenario has not taken over yet
+                    cur = next((r for r in m["items"] if r["id"] == obj.get("id")), None)
+                if cur is None:
+                    raise NotFound("unknown " + {"items": "item", "categories": "category", "accounts": "account"}.get(coll, "row"))
+                obj = {**cur, **obj}
+            obj = CLEAN[coll](obj, m)
             ids = [r["id"] for r in rows]
             if obj.get("id") in ids:
                 rows[ids.index(obj["id"])] = obj
@@ -361,6 +385,7 @@ class Store:
     def set_goals(self, g):
         with self.lock:
             m = self.money()
+            g = {**m["goals"], **g}  # only the fields sent change; the rest stay as saved
             m["goals"] = {"monthly": max(0.0, number(g.get("monthly") or 0, "monthly goal")),
                           "saveTarget": max(0.0, number(g.get("saveTarget") or 0, "savings goal")),
                           "saveLabel": str(g.get("saveLabel") or "")}

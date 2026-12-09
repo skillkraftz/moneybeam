@@ -1,11 +1,11 @@
 """moneybeam: Money calendar: when money lands, when bills drop, what to keep on hand"""
-import argparse, subprocess, sys
+import argparse, re, subprocess, sys
 from pathlib import Path
 
 from . import __version__
+from .net import PORT, TAILNET_PORT, TAILNET_URL
 
 REPO = Path(__file__).resolve().parents[2]
-PORT = 3120
 UNIT = Path("~/.config/systemd/user/moneybeam.service").expanduser()
 UNIT_TEXT = """[Unit]
 Description=moneybeam: the money calendar (web page on 127.0.0.1:{port})
@@ -18,7 +18,6 @@ RestartSec=10
 [Install]
 WantedBy=default.target
 """
-TAILNET_URL = "https://xps-1.tail9babd7.ts.net:8444"  # daybeam uses 8443
 OPERATOR_CMD = "sudo tailscale set --operator=$USER"
 
 
@@ -64,14 +63,33 @@ def run_both(cmd):
         return 127, f"{cmd[0]}: {e!r}"
 
 
+def served_port(call):
+    """The HTTPS port `tailscale serve status` shows for moneybeam's page, or None when it cannot tell."""
+    rc, out = call(["tailscale", "serve", "status"])
+    if rc != 0:
+        return None
+    port = None
+    for line in out.splitlines():
+        m = re.match(r"\s*https://\S+?(?::(\d+))?(?:\s|$)", line)
+        if m:
+            port = int(m.group(1) or 443)
+        elif port and f"127.0.0.1:{PORT}" in line:
+            return port
+    return None
+
+
 def ui_command(a, call=None):
-    """Where the page is; --tailscale / --off publish/unpublish it on the tailnet (HTTPS 8444, never Funnel)."""
+    """Where the page is; --tailscale / --off publish/unpublish it on the tailnet (HTTPS port in net.py, never Funnel)."""
     call = call or run_both
     if not (a.tailscale or a.off):
         print(f"laptop: http://127.0.0.1:{PORT}\nphone (after `moneybeam ui --tailscale`): {TAILNET_URL}")
+        live = served_port(call)
+        if live and live != TAILNET_PORT:
+            print(f"note: tailscale serves it on port {live}, but moneybeam expects {TAILNET_PORT}; the two differ. "
+                  f"Run `moneybeam ui --tailscale` to publish on {TAILNET_PORT}.")
         return 0
-    cmd = ["tailscale", "serve", "--https=8444", "off"] if a.off else \
-          ["tailscale", "serve", "--bg", "--https=8444", f"http://127.0.0.1:{PORT}"]
+    cmd = ["tailscale", "serve", f"--https={TAILNET_PORT}", "off"] if a.off else \
+          ["tailscale", "serve", "--bg", f"--https={TAILNET_PORT}", f"http://127.0.0.1:{PORT}"]
     rc, out = call(cmd)
     if rc == 0:
         print("tailscale serve is off" if a.off else f"on the tailnet (not the internet): {TAILNET_URL}")
@@ -156,7 +174,7 @@ def main(argv=None):
     d = sub.add_parser("demo", help="the page with made-up data (for pictures); touches no real file")
     d.add_argument("--port", type=int, required=True)
     u = sub.add_parser("ui", help="where the web page is; --tailscale makes it reachable from the phone")
-    u.add_argument("--tailscale", action="store_true", help="publish on the tailnet over HTTPS (port 8444)")
+    u.add_argument("--tailscale", action="store_true", help=f"publish on the tailnet over HTTPS (port {TAILNET_PORT})")
     u.add_argument("--off", action="store_true", help="stop publishing on the tailnet")
     i = sub.add_parser("import", help="load a seed JSON file (categories, accounts, items, goals)")
     i.add_argument("file")
