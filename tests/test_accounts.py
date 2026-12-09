@@ -159,7 +159,7 @@ def test_new_file_gets_only_the_daily_backup(tmp_path):
     st = Store(tmp_path / "money.json")
     st.upsert("accounts", {"name": "Checking", "balance": 1, "asOf": "2026-06-01"})
     st.upsert("accounts", {"name": "Card", "kind": "credit", "balance": 40, "group": " Business B ", "inOnly": 1, "asOf": "2026-06-01"})
-    assert sorted(f.name for f in tmp_path.iterdir() if f.name != "money.json") == [
+    assert sorted(f.name for f in tmp_path.iterdir() if f.name not in ("money.json", "money.json.lock")) == [
         datetime.now().strftime("money.json.bak-%Y%m%d")]  # no migration copy; the daily one only
     a = st.money()["accounts"]
     assert a[1]["group"] == "Business B" and a[1]["inOnly"] is True and a[0]["group"] == "Personal"

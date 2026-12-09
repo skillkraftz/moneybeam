@@ -1,5 +1,6 @@
 """The data file: ~/.local/share/moneybeam/money.json, written atomically.
 Top-level keys are areas: "money" now; a later pantry/kitchen part gets its own key."""
+import fcntl
 import json
 import os
 import re
@@ -28,6 +29,37 @@ class Invalid(ValueError):
 
 class Conflict(ValueError):
     pass
+
+
+class DataUnreadable(Exception):
+    """money.json exists but is not valid JSON. Nothing is written over it (the page gets a 500 with plain words)."""
+
+
+class FileLock:
+    """Re-entrant lock for this process's threads plus an flock on money.json.lock, so a second process
+    (moneybeam import-actuals while the service runs) waits instead of overwriting the other's write."""
+
+    def __init__(self, path):
+        self.path = path
+        self.rlock = threading.RLock()
+        self.depth = 0
+        self.fd = None
+
+    def __enter__(self):
+        self.rlock.acquire()
+        if self.depth == 0:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.fd = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600)
+            fcntl.flock(self.fd, fcntl.LOCK_EX)
+        self.depth += 1
+        return self
+
+    def __exit__(self, *exc):
+        self.depth -= 1
+        if self.depth == 0:
+            os.close(self.fd)  # closing releases the flock
+            self.fd = None
+        self.rlock.release()
 
 
 class NotFound(Invalid):
@@ -123,13 +155,16 @@ def slug(name, taken):
 class Store:
     def __init__(self, path=DEFAULT_PATH):
         self.path = Path(path).expanduser()
-        self.lock = threading.RLock()
+        self.lock = FileLock(self.path.with_name(self.path.name + ".lock"))
 
     def load_all(self):
         try:
             return json.loads(self.path.read_text())
         except FileNotFoundError:
             return {}
+        except ValueError as e:
+            raise DataUnreadable(f"the data file {self.path} is unreadable ({e}); nothing was changed. "
+                                 "Restore a money.json.bak-* copy beside it.") from None
 
     def money(self):
         m = self.load_all().get(AREA, {})
@@ -168,6 +203,11 @@ class Store:
                     f.flush()
                     os.fsync(f.fileno())
                 os.replace(tmp, self.path)
+                dfd = os.open(self.path.parent, os.O_RDONLY)  # make the rename itself survive a power cut
+                try:
+                    os.fsync(dfd)
+                finally:
+                    os.close(dfd)
             except BaseException:
                 try:
                     os.unlink(tmp)
@@ -306,6 +346,8 @@ class Store:
             if obj.get("id") in ids:
                 old = rows[ids.index(obj["id"])]
                 obj["source"] = old["source"]  # an edited imported row stays in its batch, so Undo still removes it
+                if old["source"] != "manual":
+                    obj["fp"] = old["fp"]  # ...and keeps its fingerprint, so re-importing the statement skips it
                 rows[ids.index(obj["id"])] = obj
             else:
                 obj["id"] = new_id("a-", set(ids))

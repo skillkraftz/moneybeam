@@ -23,7 +23,7 @@ Column names are case-insensitive; `memo`, `payee` and `details` also work for d
 
 ## Duplicates and undo
 
-A row's fingerprint is account + date + amount + description (lowercased, spaces collapsed). A row whose fingerprint is already stored is skipped, so importing the same file twice adds nothing. Identical rows inside one file (two identical coffees) are all kept; on a re-import they are counted against what is already stored. The result says how many were added, how many were skipped as duplicates, and which categories were unknown. A batch with nothing new is not recorded. **Undo** (the page, or `DELETE /api/imports/ID`) removes the batch's rows, including ones edited since; manual rows are never touched.
+A row's fingerprint is account + date + amount + description (lowercased, spaces collapsed). A row whose fingerprint is already stored is skipped, so importing the same file twice adds nothing. Identical rows inside one file (two identical coffees) are all kept; on a re-import they are counted against what is already stored. The result says how many were added, how many were skipped as duplicates, and which categories were unknown. A batch with nothing new is not recorded unless the file carries a `statementEnd` (see below). **Undo** (the page, or `DELETE /api/imports/ID`) removes the batch's rows, including ones edited since; manual rows are never touched.
 
 Examples: `docs/examples/statement.json`, `statement.csv`, `statement-debit-credit.csv` (made-up).
 
