@@ -155,7 +155,8 @@ def server(tmp_path):
 
 def call(url, body=None, method=None):
     req = urllib.request.Request(url, method=method or ("POST" if body is not None else "GET"),
-                                 data=json.dumps(body).encode() if body is not None else None)
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Content-Type": "application/json"})
     try:
         return json.load(urllib.request.urlopen(req))
     except urllib.error.HTTPError as e:

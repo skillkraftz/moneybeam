@@ -151,7 +151,8 @@ def test_api_scenario_routes(store, monkeypatch):
     base = f"http://127.0.0.1:{srv.server_address[1]}"
 
     def call(method, path, body=None):
-        req = urllib.request.Request(base + path, method=method, data=json.dumps(body).encode() if body is not None else None)
+        req = urllib.request.Request(base + path, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"Content-Type": "application/json"})
         return json.load(urllib.request.urlopen(req))
     try:
         sc = call("POST", "/api/scenarios", {"name": "Raise", "from": "2026-03-01"})

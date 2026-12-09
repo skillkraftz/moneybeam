@@ -669,7 +669,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
     for (const r of list) {
       const a = S.data.accounts.find((x) => x.id === r.account); if (!a) continue;
       const btn = el("button", { class: "primary" }, `Set ${r.name} to ${money(r.balance)} as of ${longDate(r.asOf)} (from the statement)`);
-      btn.addEventListener("click", () => save("accounts", { ...a, balance: r.balance, asOf: r.asOf }));
+      btn.addEventListener("click", () => save("accounts", { id: a.id, _patch: true, balance: r.balance, asOf: r.asOf }));
       box.append(el("div", { class: "arow" }, btn, el("span", { class: "small muted" }, Math.abs(r.difference) < 0.005 ? `Your transactions add up to the same ${money(r.computed)}.` : `Your transactions add up to ${money(r.computed)}: the statement is ${money(Math.abs(r.difference))} ${r.difference > 0 ? "higher" : "lower"}.`)));
     }
   }
@@ -695,15 +695,15 @@ tfoot td { font-weight: 600; border-bottom: none; }
       const name = el("textarea", { rows: "1", class: "accName", "aria-label": "Account name", id: "accn-" + id }); name.value = a.name || ""; // a textarea so a long name wraps to two lines
       const fit = () => { name.style.height = "auto"; name.style.height = name.scrollHeight + 2 + "px"; };
       name.addEventListener("input", fit); name.addEventListener("focus", fit); name.addEventListener("blur", fit); name.title = name.value; name.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); name.blur(); } }); setTimeout(fit, 0);
-      name.addEventListener("change", () => save("accounts", { ...cur(), name: name.value.replace(/\s+/g, " ").trim() || "Account" }));
+      name.addEventListener("change", () => save("accounts", { id, _patch: true, name: name.value.replace(/\s+/g, " ").trim() || "Account" }));
       const kind = el("select", { "aria-label": "Kind", id: "acck-" + id }, ...Object.entries(KIND_LABEL).map(([k, l]) => el("option", { value: k }, l)));
-      kind.value = kindOf(a); kind.addEventListener("change", () => save("accounts", { ...cur(), kind: kind.value }));
+      kind.value = kindOf(a); kind.addEventListener("change", () => save("accounts", { id, _patch: true, kind: kind.value }));
       const grp = el("input", { type: "text", value: groupOf(a), list: "groupList", "aria-label": "Group", style: "width:8em", id: "accg-" + id });
-      grp.addEventListener("change", () => save("accounts", { ...cur(), group: grp.value.trim() || "Personal" }));
+      grp.addEventListener("change", () => save("accounts", { id, _patch: true, group: grp.value.trim() || "Personal" }));
       const only = el("input", { type: "checkbox", "aria-label": "Only money in", id: "acco-" + id }); only.checked = !!a.inOnly;
-      only.addEventListener("change", () => save("accounts", { ...cur(), inOnly: only.checked }));
+      only.addEventListener("change", () => save("accounts", { id, _patch: true, inOnly: only.checked }));
       const bal = el("input", { type: "number", step: "0.01", value: a.balance ?? 0, "aria-label": kindOf(a) === "credit" ? "Amount owed" : "Balance", title: kindOf(a) === "credit" ? "Amount you owe" : "", style: "width:7.5em;text-align:right", class: "num", id: "accb-" + id });
-      bal.addEventListener("change", () => save("accounts", { ...cur(), balance: Number(bal.value || 0), asOf: S.today }));
+      bal.addEventListener("change", () => save("accounts", { id, _patch: true, balance: Number(bal.value || 0), asOf: S.today }));
       const del = el("button", { class: "danger", "aria-label": "Remove account" }, "Remove");
       del.addEventListener("click", () => { if (del.dataset.armed) { disarmRemove(); remove("accounts", id); } else { disarmRemove(); del.dataset.armed = "1"; del.textContent = "Sure?"; armed = { del, t: setTimeout(disarmRemove, 4000) }; } });
       tb.append(el("tr", {}, el("td", { class: "cName" }, name), el("td", { class: "cKind" }, kind), el("td", { class: "cGroup" }, grp), el("td", { class: "cOnly" }, only), el("td", { class: "r cBal" }, bal), el("td", { class: "small muted cUpd" }, a.asOf ? parse(a.asOf).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—"), el("td", { class: "r cDel" }, del)));
@@ -727,9 +727,9 @@ tfoot td { font-weight: 600; border-bottom: none; }
     for (const c of entries) {
       const id = c.id, cur = () => S.data.categories.find((x) => x.id === id) || c;
       const col = el("input", { type: "color", value: safeColor(c.color).slice(0, 7), "aria-label": `Color for ${c.name}`, id: "catc-" + id });
-      col.addEventListener("change", () => save("categories", { ...cur(), color: col.value }));
+      col.addEventListener("change", () => save("categories", { id, _patch: true, color: col.value }));
       const nm = el("input", { type: "text", value: c.name || "", "aria-label": "Category name", id: "catn-" + id });
-      nm.addEventListener("change", () => save("categories", { ...cur(), name: nm.value.trim() || "Category" }));
+      nm.addEventListener("change", () => save("categories", { id, _patch: true, name: nm.value.trim() || "Category" }));
       const used = S.data.items.some((it) => it.category === id);
       const del = el("button", { class: "danger", "aria-label": "Remove category", title: used ? "In use: move its entries first" : "Remove" }, "×"); if (used) del.disabled = true;
       del.addEventListener("click", () => remove("categories", id));
@@ -878,7 +878,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
   let lastW = 0; new ResizeObserver(() => { const w = $("tlBox").clientWidth; if (w !== lastW) { lastW = w; if (T) renderTimeline(); } }).observe($("tlBox"));
 
   // ---------- sheet (add / edit) ----------
-  let editing = null, kind = "bill";
+  let editing = null, editOrig = null, kind = "bill";
   function setKind(k) {
     kind = k; for (const [b, n] of [["kDeposit", "deposit"], ["kBill", "bill"], ["kTransfer", "transfer"]]) $(b).setAttribute("aria-pressed", String(k === n));
     $("goalWrap").hidden = k !== "deposit"; $("catWrap").hidden = k === "transfer"; $("toWrap").hidden = k !== "transfer"; $("lAcc").textContent = k === "transfer" ? "From" : "Account";
@@ -898,7 +898,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
   }
   function openSheet(id, dateKey, presetKind) {
     if (!S) return;
-    editing = id; const it = id ? items()[id] : null;
+    editing = id; const it = id ? items()[id] : null; editOrig = it;
     if (it && it.past) { setStatus("That entry is from your plan, from before this scenario starts. Change it in My plan.", true); return; }
     $("sheetTitle").textContent = it ? "Change entry" : "Add entry";
     const noAcc = !it && !accounts().length; // nothing can be saved without an account: say so, and offer to add one
@@ -925,8 +925,12 @@ tfoot td { font-weight: 600; border-bottom: none; }
     const doc = { kind, name: $("fName").value.trim(), amount, start: $("fDate").value, repeat: $("fRepeat").value, category: kind === "transfer" ? "" : $("fCat").value, account: $("fAcc").value, note: $("fNote").value.trim(), goal: kind === "deposit" && $("fGoal").checked };
     if (kind === "transfer") { doc.to = $("fTo").value; if (!doc.account || !doc.to || doc.account === doc.to) { setStatus("A transfer needs two different accounts: From and To.", true); return; } }
     if ($("fEnd").value) doc.end = $("fEnd").value;
-    if (editing) doc.id = editing;
-    save("items", doc).then((ok) => { if (ok) closeSheet(); }); }); // a refused save keeps the sheet open, so nothing typed is lost
+    let out = doc;
+    if (editing) { // only what you changed goes to the server, so a stale page cannot undo an edit made elsewhere
+      out = { id: editing, _patch: true }; if (!doc.end) doc.end = "";
+      for (const k of Object.keys(doc)) if (!editOrig || String(doc[k] ?? "") !== String(editOrig[k] ?? "")) out[k] = doc[k];
+    }
+    save("items", out).then((ok) => { if (ok) closeSheet(); }); }); // a refused save keeps the sheet open, so nothing typed is lost
 
   // ---------- transactions (what really happened) ----------
   let txSort = { by: "date", dir: -1 };
@@ -1072,7 +1076,7 @@ tfoot td { font-weight: 600; border-bottom: none; }
   const scn = (coll) => (coll === "items" && scenario ? "?scenario=" + encodeURIComponent(scenario) : ""); // item edits go to the open scenario only
   async function save(coll, data) { try { await api("POST", "/api/" + coll + scn(coll), data); await load("Saved."); return true; } catch (e) { setStatus("Couldn't save: " + e.message, true); if (drawn) render(); return false; } } // a refused edit puts the old value back on screen
   async function remove(coll, id) { try { await api("DELETE", "/api/" + coll + "/" + encodeURIComponent(id) + scn(coll)); await load("Removed."); } catch (e) { if (e.status === 404) { try { await load("That was already removed."); return; } catch (e2) { e = e2; } } setStatus("Couldn't remove: " + e.message, true); if (drawn) render(); } }
-  const goals = (patch) => save("goals", { ...S.data.goals, ...patch });
+  const goals = (patch) => save("goals", patch);
 
   // ---------- controls ----------
   const shift = (n) => { if (!view) return; /* view moves at once, so two quick clicks go two months */ const [y, m] = view.split("-").map(Number); view = ymd(new Date(y, m - 1 + n, 1)).slice(0, 7); load().catch((e) => setStatus("Couldn't load your data: " + e.message, true)); };
@@ -1147,6 +1151,14 @@ tfoot td { font-weight: 600; border-bottom: none; }
     if (open) open();
     if (q("confirm")) for (const b of ["delBtn", "aDel"]) if (!$(b).closest(".sheet-bg").hidden) $(b).click();
   }
+
+  // A page left open (a phone in a pocket, another tab) must not stay stale: look again when you come back to it.
+  let lastLook = Date.now();
+  const refresh = () => {
+    if (!S || document.hidden || Date.now() - lastLook < 2000 || !$("sheetBg").hidden || !$("actBg").hidden) return;
+    lastLook = Date.now(); load().catch(() => {}); // a failed look keeps what is on screen
+  };
+  document.addEventListener("visibilitychange", refresh); window.addEventListener("focus", refresh);
 
   const start = () => load().then(() => { setStatus(S.data.items.length ? "Up to date." : "Nothing here yet. Start with + Deposit or + Bill."); openFromUrl(); }).catch(fail);
   start();

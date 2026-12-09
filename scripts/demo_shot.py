@@ -80,7 +80,8 @@ def main():
     urllib.request.urlopen(url + "api/state").read()
 
     def call(method, path, body=None):
-        req = urllib.request.Request(url + path.lstrip("/"), method=method, data=None if body is None else json.dumps(body).encode())
+        req = urllib.request.Request(url + path.lstrip("/"), method=method, data=None if body is None else json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
         return json.load(urllib.request.urlopen(req))
     # a what-if: from July the rent goes up and the streaming subscription goes (made-up numbers)
     sc = call("POST", "/api/scenarios", {"name": "Rent up, no streaming", "from": "2026-07-01"})["id"]

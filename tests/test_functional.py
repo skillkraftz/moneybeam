@@ -31,7 +31,7 @@ def test_end_date_before_first_date_is_refused(store):
 
 
 def http(base, method, path, raw):
-    req = urllib.request.Request(base + path, method=method, data=raw)
+    req = urllib.request.Request(base + path, method=method, data=raw, headers={"Content-Type": "application/json"})
     try:
         return 200, json.load(urllib.request.urlopen(req))
     except urllib.error.HTTPError as e:

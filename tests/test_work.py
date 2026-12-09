@@ -125,7 +125,8 @@ def server(tmp_path):
 
 
 def call(url, body=None):
-    req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None)
+    req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req) as r:
             return r.status, json.loads(r.read())

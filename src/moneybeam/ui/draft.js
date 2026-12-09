@@ -101,7 +101,7 @@
       if (!from.value) { err.textContent = "A scenario needs a start date."; err.hidden = false; return; }
       go.disabled = true;
       try {
-        const res = await fetch("/api/scenarios", { method: "POST", body: JSON.stringify({ name: name.value.trim(), from: from.value, items: rows.filter((r) => r.checked).map((r) => r.item) }) }), j = await res.json();
+        const res = await fetch("/api/scenarios", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.value.trim(), from: from.value, items: rows.filter((r) => r.checked).map((r) => r.item) }) }), j = await res.json();
         if (!res.ok) throw new Error(j.error || "try again");
         try { localStorage.setItem("moneybeam-scenario", j.id); } catch (e2) { /* not remembered */ }
         close(); onCreated(j);

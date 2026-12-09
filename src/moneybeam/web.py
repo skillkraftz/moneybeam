@@ -1,11 +1,12 @@
 """The web page and its JSON API, on 127.0.0.1 only (`moneybeam ui --tailscale` shares it with the phone)."""
 import hashlib
 import json
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import __version__
+from .net import LOCAL_HOSTS
 from . import draft, history, spend, views, work
 from .model import REPEATS, compute, effective_items, find_scenario, timeline, total_series, ui_items, visible_actuals, group_of
 from .store import COLLECTIONS, Conflict, Invalid, NotFound, today
@@ -145,7 +146,24 @@ def make_handler(store):
             path, _, query = self.path.partition("?")
             return path.strip("/").split("/"), {k: v[-1] for k, v in parse_qs(query).items()}
 
+        def refuse_cross_site(self, json_only):
+            """Writes only from this page: a local or tailnet Host, no foreign Origin, and (POST) a JSON or CSV body.
+            A web page on another site can send a text/plain POST without asking; this is what stops it."""
+            host = (urlsplit("//" + (self.headers.get("Host") or "")).hostname or "").lower()
+            if host not in LOCAL_HOSTS:
+                return self.send(403, {"error": "refused: wrong Host"}) or True
+            origin = self.headers.get("Origin")
+            if origin is not None and (urlsplit(origin).hostname or "").lower() not in LOCAL_HOSTS:
+                return self.send(403, {"error": "refused: another site cannot change your data"}) or True
+            if json_only:
+                ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                if ctype != "application/json" and not (ctype == "text/csv" and self.path.startswith("/api/imports")):
+                    return self.send(415, {"error": "refused: send application/json"}) or True
+            return False
+
         def do_POST(self):
+            if self.refuse_cross_site(True):
+                return
             parts, q = self.route()
             if parts[:1] != ["api"] or len(parts) < 2:
                 return self.send(404, {"error": "not found"})
@@ -187,6 +205,8 @@ def make_handler(store):
             self.send(404, {"error": "not found"})
 
         def do_DELETE(self):
+            if self.refuse_cross_site(False):
+                return
             parts, q = self.route()
             if parts[:1] == ["api"] and len(parts) == 3 and parts[1] == "scenarios":
                 def rms():

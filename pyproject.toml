@@ -16,4 +16,4 @@ build-backend = "hatchling.build"
 packages = ["src/moneybeam"]
 
 [dependency-groups]
-dev = ["pytest"]
+dev = ["pytest", "pytest-xdist", "playwright"]
