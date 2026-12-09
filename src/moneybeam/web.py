@@ -9,7 +9,7 @@ from . import __version__
 from .net import LOCAL_HOSTS
 from . import draft, history, spend, views, work
 from .model import REPEATS, compute, effective_items, find_scenario, timeline, total_series, ui_items, visible_actuals, group_of
-from .store import COLLECTIONS, Conflict, Invalid, NotFound, today
+from .store import COLLECTIONS, Conflict, DataUnreadable, Invalid, NotFound, today
 
 UI = Path(__file__).parent / "ui"
 
@@ -47,6 +47,8 @@ def make_handler(store):
                 self.send(400, {"error": str(e)})
             except Conflict as e:
                 self.send(409, {"error": str(e)})
+            except DataUnreadable as e:
+                self.send(500, {"error": str(e)})
             except (ValueError, KeyError, TypeError) as e:
                 self.send(400, {"error": f"bad request: {e}"})
             except Exception as e:  # e.g. the disk is full: answer, so the page shows a message instead of hanging
