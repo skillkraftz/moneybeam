@@ -70,6 +70,8 @@ SURFACES = [
     ("rge-dark", "/rge?theme=dark", []),
     ("rge-empty", "/rge?demo=empty", []),
     ("rge-error-data-down", "/rge?demo=down", []),
+    ("plan", "/plan", []),
+    ("plan-dark", "/plan?theme=dark", []),
     ("views-empty", "/views?demo=empty", []),
     ("views-error-data-down", "/views?demo=down", []),
 ]
