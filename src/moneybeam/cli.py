@@ -158,6 +158,36 @@ def do_import_actuals(a):
     return 0
 
 
+def do_rge_import(a):
+    from . import rge
+    from .store import Store
+    try:
+        bills, bad = rge.read_folder(a.dir)
+    except (OSError, ValueError, RuntimeError) as e:
+        print(f"not imported: {e}", file=sys.stderr)
+        return 1
+    if not bills:
+        print("not imported: no bills found in that folder" + "".join(f"\n  {u['file']}: {u['why']}" for u in bad), file=sys.stderr)
+        return 1
+    rows = rge.annotate(bills)
+    Store(a.data).rge_import(bills, bad)
+    print(f"{len(bills)} bills read and saved")
+    print(f"{'month':8}{'kWh':>7}{'therms':>8}{'electric':>10}{'gas':>9}{'total':>9}{'past due':>10}{'paid':>8}{'credits':>9}{'adj':>8}")
+    f = lambda v, w, d=2: f"{v:>{w}.{d}f}" if v is not None else f"{'?':>{w}}"
+    for r in rows:
+        print(f"{r['month']:8}{f(r['kwh'], 7, 0)}{f(r['therms'], 8, 1)}{f(r['electric'], 10)}{f(r['gas'], 9)}{f(r['total'], 9)}"
+              f"{f(r['pastDue'], 10)}{f(r['payments'], 8)}{f(r['credits'], 9)}{f(r['adjustments'], 8)}"
+              + ("   odd: " + ", ".join(r["anomaly"]) if r["anomaly"] else ""))
+    for r in rows:
+        for t in r["flags"]:
+            print(f"cannot read: {r['file']}: {t}")
+        for t in r["notes"]:
+            print(f"note: {r['file']}: {t}")
+    for u in bad:
+        print(f"cannot read: {u['file']}: {u['why']}")
+    return 0
+
+
 def main(argv=None):
     from .store import DEFAULT_PATH
     ap = argparse.ArgumentParser(prog="moneybeam", description=__doc__)
@@ -187,6 +217,11 @@ def main(argv=None):
                     help="how 1/2/24 is read: MDY (month first, the default) or DMY (day first); YYYY-MM-DD always works")
     ia.add_argument("--dry-run", action="store_true", help="print what would happen, save nothing")
     ia.add_argument("--data", default=DEFAULT_PATH, help="the data file")
+    rg = sub.add_parser("rge", help="RG&E bills: usage and cost per month")
+    rgs = rg.add_subparsers(dest="rge_cmd")
+    ri = rgs.add_parser("import", help="read the bill PDFs (or .txt) in a folder into the data file (needs pdftotext)")
+    ri.add_argument("dir")
+    ri.add_argument("--data", default=DEFAULT_PATH, help="the data file")
     a = ap.parse_args(argv)
     if a.cmd == "version":
         print(__version__)
@@ -205,6 +240,8 @@ def main(argv=None):
         return ui_command(a)
     elif a.cmd == "import":
         return do_import(a)
+    elif a.cmd == "rge" and a.rge_cmd == "import":
+        return do_rge_import(a)
     elif a.cmd == "import-actuals":
         return do_import_actuals(a)
     else:

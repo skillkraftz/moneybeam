@@ -172,6 +172,21 @@ class Store:
         full.update(m)
         return migrate(full)
 
+    def rge(self):
+        """The RG&E area: {"bills": [...], "unreadable": [...]} (see rge.py)."""
+        r = self.load_all().get("rge") or {}
+        return {"bills": list(r.get("bills") or []), "unreadable": list(r.get("unreadable") or [])}
+
+    def rge_import(self, bills, unreadable):
+        """Add or replace bills by id (the statement date); the unreadable list is the latest run's."""
+        with self.lock:
+            cur = self.rge()
+            by = {b["id"]: b for b in cur["bills"]}
+            by.update({b["id"]: b for b in bills})
+            out = {"bills": sorted(by.values(), key=lambda b: b["id"]), "unreadable": list(unreadable)}
+            self.save_area("rge", out)
+            return out
+
     KEEP_BACKUPS = 14
 
     def daily_backup(self):
@@ -187,6 +202,10 @@ class Store:
             old.unlink(missing_ok=True)
 
     def save_money(self, money):
+        self.save_area(AREA, money)
+
+    def save_area(self, key, value):
+        """Write one top-level area of the file ("money", "rge"), leaving the other areas as they are."""
         with self.lock:
             allv = self.load_all()
             if self.path.exists() and is_old(allv.get(AREA, {})):  # the first write to an old file keeps a copy
@@ -194,7 +213,7 @@ class Store:
                     self.path.name + datetime.now().strftime(".bak-%Y%m%d-%H%M%S")))
             if not (self.path.exists() and is_old(allv.get(AREA, {}))):  # (an old file already got its own copy above)
                 self.daily_backup()
-            allv[AREA] = money
+            allv[key] = value
             self.path.parent.mkdir(parents=True, exist_ok=True)
             fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".money-", suffix=".tmp")
             try:

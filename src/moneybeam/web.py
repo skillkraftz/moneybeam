@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import __version__
 from .net import LOCAL_HOSTS
-from . import draft, history, spend, views, work
+from . import draft, history, rge, spend, views, work
 from .model import REPEATS, compute, effective_items, find_scenario, timeline, total_series, ui_items, visible_actuals, group_of
 from .store import COLLECTIONS, Conflict, DataUnreadable, Invalid, NotFound, today
 
@@ -94,6 +94,13 @@ def make_handler(store):
                 return self.guarded(vw)
             if path == "/api/work-income":
                 return self.guarded(lambda: work.work_income(store.money(), today()))
+            if path in ("/rge", "/rge.html"):
+                return self.send(200, (UI / "rge.html").read_bytes(), "text/html; charset=utf-8")
+            if path == "/api/rge":
+                def bills():
+                    r = store.rge()
+                    return {"bills": rge.annotate(r["bills"]), "latest": rge.latest(r["bills"]), "unreadable": r["unreadable"]}
+                return self.guarded(bills)
             if path in ("/spend", "/spend.html"):
                 return self.send(200, (UI / "spend.html").read_bytes(), "text/html; charset=utf-8")
             if path == "/api/where-money-goes":  # ?group=&scenario=&cut=id,id: a what-if, writes nothing
