@@ -50,3 +50,32 @@ def test_mark_paid_edit_amount_and_add(site):
     assert "Below the floor" in page.inner_text("#pill")
     p = store.plan()
     assert next(x for x in p["payments"] if x["id"] == "windshield")["paid"] and len(p["payments"]) == 5
+
+
+def test_inline_edit_house_fund_floor_checking(site):
+    page, store = site
+    assert "not entered" in page.inner_text("#chk")
+    assert page.get_attribute("[data-edit=houseFund]", "inputmode") is None  # a button until tapped
+    page.click("[data-edit=houseFund]")
+    assert page.get_attribute("input[data-field=houseFund]", "inputmode") == "decimal"
+    page.fill("input[data-field=houseFund]", "3500")
+    page.press("input[data-field=houseFund]", "Enter")
+    page.wait_for_function("document.querySelector('#left').textContent.includes('2,413')")
+    assert store.plan()["houseFund"] == 3500
+    assert "updated" in page.inner_text("#upd")
+    page.click("[data-edit=floor]")
+    page.fill("input[data-field=floor]", "2500")
+    page.press("input[data-field=floor]", "Tab")  # blur saves
+    page.wait_for_function("document.querySelector('#pill').textContent.includes('Below')")
+    assert store.plan()["floor"] == 2500
+    page.click("[data-edit=checking]")
+    page.fill("input[data-field=checking]", "100")
+    page.press("input[data-field=checking]", "Enter")
+    page.wait_for_function("document.querySelector('#left').textContent.includes('2,513')")
+    assert store.plan()["checking"] == 100
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    page.click("[data-edit=checking]")
+    page.fill("input[data-field=checking]", "")
+    page.press("input[data-field=checking]", "Enter")
+    page.wait_for_function("document.querySelector('#chk').textContent.includes('not entered')")
+    assert store.plan()["checking"] is None

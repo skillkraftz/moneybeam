@@ -77,6 +77,8 @@ body.failed .pickers, body.failed #status { display: none; }
 .bar > i { position: absolute; inset: 0 auto 0 0; background: var(--c); }
 .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 10px; }
 .kv > div { min-width: 0; display: grid; gap: 2px; }
+button.ed { border: 0; border-bottom: 1px dashed var(--muted); border-radius: 0; background: none; padding: 0 2px; min-width: 40px; text-align: left; font-family: var(--f-num); }
+input.ed { width: 8rem; max-width: 100%; }
 .row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
 .row.paid .nm { text-decoration: line-through; color: var(--muted); }
 .row .nm { font-weight: 600; overflow-wrap: anywhere; }
@@ -140,6 +142,21 @@ input[type=number], input[type=date] { background: var(--bg); border: 1px solid 
     catch (e) { $("status").textContent = "Couldn't save: " + e.message; $("status").className = "status err"; }
   }
 
+  // A number you tap to edit in place: a button until tapped, then a number input; Enter or leaving it saves.
+  function edit(field, value, text, id) {
+    const b = el("button", { type: "button", class: "ed", "data-edit": field, "aria-label": "Change " + field }, text);
+    b.onclick = () => {
+      const i = el("input", { type: "text", class: "ed num", inputmode: "decimal", "data-field": field, "aria-label": field, value: value == null ? "" : value });
+      let done = false;
+      const save = () => { if (done) return; done = true;
+        if (i.value.trim() === (value == null ? "" : String(value))) return load().catch(fail);
+        act(() => api("POST", "/api/plan/settings", { [field]: i.value.trim() })); };
+      i.onkeydown = (ev) => { if (ev.key === "Enter") i.blur(); else if (ev.key === "Escape") { done = true; load().catch(fail); } };
+      i.onblur = save;
+      b.replaceWith(i); i.focus(); i.select();
+    };
+    return el("span", id ? { id } : {}, b);
+  }
   function hero(s) {
     const top = Math.max(s.houseFund, s.floor, 1);
     $("hero").className = "panel hero " + s.status;
@@ -151,9 +168,11 @@ input[type=number], input[type=date] { background: var(--bg); border: 1px solid 
         el("i", { style: `width:${Math.max(0, Math.min(100, s.left / top * 100))}%` })),
       el("div", { class: "small muted" }, (s.room >= 0 ? `${money(s.room)} above` : `${money(-s.room)} below`) + ` the ${money(s.floor)} floor. Green above floor + $250, amber within $250, red below.`),
       el("div", { class: "kv" },
-        el("div", {}, el("span", { class: "label" }, "House fund now"), el("span", { class: "num" }, money(s.houseFund))),
+        el("div", {}, el("span", { class: "label" }, "House fund now (tap to change)"), edit("houseFund", s.houseFund, money(s.houseFund))),
+        el("div", {}, el("span", { class: "label" }, "Floor (tap to change)"), edit("floor", s.floor, money(s.floor))),
         el("div", {}, el("span", { class: "label" }, "Unpaid planned"), el("span", { class: "num" }, "−" + money(s.unpaid))),
-        el("div", {}, el("span", { class: "label" }, "Checking balance"), el("span", { class: "num", id: "chk" }, s.checking == null ? "not set up" : money(s.checking)))));
+        el("div", {}, el("span", { class: "label" }, "Checking (tap to change)"), edit("checking", s.checking, s.checking == null ? "not entered" : money(s.checking), "chk"))),
+      el("div", { class: "small muted", id: "upd" }, D.updated ? "updated " + D.updated.slice(11, 16) : "not changed here yet"));
   }
 
   function row(p) {
