@@ -21,7 +21,7 @@ def summary(plan, accounts):
     left = round(plan["houseFund"] + (chk or 0) - unpaid, 2)
     return {"houseFund": plan["houseFund"], "floor": plan["floor"], "unpaid": unpaid, "left": left,
             "room": round(left - plan["floor"], 2), "status": status(left, plan["floor"]),
-            "checking": chk}
+            "checking": chk, "afterAll": left, "allPaid": unpaid == 0}
 
 
 def sort_key(p):

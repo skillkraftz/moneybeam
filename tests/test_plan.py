@@ -126,3 +126,37 @@ def test_api(tmp_path):
         assert "Plan" in urllib.request.urlopen(base + "/plan").read().decode()
     finally:
         srv.shutdown()
+
+
+def test_paid_date_stored_cleared_and_editable(tmp_path, monkeypatch):
+    monkeypatch.setenv("MONEYBEAM_TODAY", "2026-12-10")
+    st = Store(tmp_path / "money.json")
+    pid = st.plan()["payments"][0]["id"]
+    row = st.plan_upsert({"id": pid, "paid": True, "_patch": True})
+    assert row["paidOn"] == "2026-12-10"  # today when marked paid
+    row = st.plan_upsert({"id": pid, "paidOn": "2026-12-08", "_patch": True})
+    assert row["paid"] is True and row["paidOn"] == "2026-12-08"  # editable, kept on later patches
+    assert st.plan_upsert({"id": pid, "amount": 5, "_patch": True})["paidOn"] == "2026-12-08"
+    with pytest.raises(Invalid):
+        st.plan_upsert({"id": pid, "paidOn": "soon", "_patch": True})
+    row = st.plan_upsert({"id": pid, "paid": False, "_patch": True})
+    assert row["paid"] is False and row["paidOn"] == ""  # unpaid has no paid date
+    assert st.plan_upsert({"id": pid, "paidOn": "2026-12-01", "_patch": True})["paidOn"] == ""
+
+
+def test_summary_after_all_and_all_paid():
+    pay = {"id": "a", "name": "A", "amount": 100, "due": "2026-12-10", "paid": False, "account": ""}
+    p = {"houseFund": 1000, "floor": 0, "payments": [pay]}
+    s = plan.summary(p, [])
+    assert s["afterAll"] == 900 and s["allPaid"] is False
+    s = plan.summary({**p, "payments": [{**pay, "paid": True}]}, [])
+    assert s["allPaid"] is True and s["afterAll"] == 1000
+
+
+def test_sorted_by_due_paid_last(tmp_path):
+    st = Store(tmp_path / "money.json")
+    st.plan_upsert({"id": "windshield", "paid": True, "_patch": True})
+    pays = st.plan()["payments"]
+    assert [p["id"] for p in pays][-1] == "windshield"
+    unpaid = [p["due"] for p in pays if not p["paid"]]
+    assert unpaid == sorted(unpaid)

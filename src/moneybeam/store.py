@@ -225,9 +225,15 @@ class Store:
             acct = str(obj.get("account") or "")
             if acct and not any(a["id"] == acct for a in self.money()["accounts"]):
                 raise Invalid("account: unknown")
+            paid = bool(obj.get("paid"))
+            paid_on = str(obj.get("paidOn") or "") if paid else ""  # an unpaid payment has no paid date
+            if paid_on:
+                check_date(paid_on, "paid date")
+            elif paid:
+                paid_on = today().isoformat()
             ids = [r["id"] for r in rows]
             row = {"id": obj.get("id") if obj.get("id") in ids else slug(name, set(ids)), "name": name, "amount": amount,
-                   "due": obj["due"], "paid": bool(obj.get("paid")), "account": acct}
+                   "due": obj["due"], "paid": paid, "paidOn": paid_on, "account": acct}
             if row["id"] in ids:
                 rows[ids.index(row["id"])] = row
             else:

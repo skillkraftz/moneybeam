@@ -79,3 +79,22 @@ def test_inline_edit_house_fund_floor_checking(site):
     page.press("input[data-field=checking]", "Enter")
     page.wait_for_function("document.querySelector('#chk').textContent.includes('not entered')")
     assert store.plan()["checking"] is None
+
+
+def test_paid_date_and_after_line(site):
+    page, store = site
+    assert "after all planned payments" in page.inner_text("#after")
+    assert "2,168" in page.inner_text("#after")
+    for p in store.plan()["payments"]:
+        page.check(f"[data-paid={p['id']}]")
+        page.wait_for_selector(f".row.paid[data-id={p['id']}]")
+    page.wait_for_function("document.querySelectorAll('.row.paid').length === 4")
+    assert "all paid" in page.inner_text("#after").lower()
+    assert page.input_value("[data-paidon=windshield]") == "2026-12-09"
+    page.fill("[data-paidon=windshield]", "2026-12-05")
+    page.press("[data-paidon=windshield]", "Tab")
+    page.wait_for_function("document.querySelector('#status').textContent.startsWith('0 unpaid')")
+    page.reload()
+    page.wait_for_selector(".row")
+    assert page.input_value("[data-paidon=windshield]") == "2026-12-05"
+    assert next(p for p in store.plan()["payments"] if p["id"] == "windshield")["paidOn"] == "2026-12-05"

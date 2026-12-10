@@ -80,6 +80,8 @@ body.failed .pickers, body.failed #status { display: none; }
 button.ed { border: 0; border-bottom: 1px dashed var(--muted); border-radius: 0; background: none; padding: 0 2px; min-width: 40px; text-align: left; font-family: var(--f-num); }
 input.ed { width: 8rem; max-width: 100%; }
 .row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.row.paid { opacity: 0.6; }
+.row input.pon { width: 9.5rem; min-height: 32px; }
 .row.paid .nm { text-decoration: line-through; color: var(--muted); }
 .row .nm { font-weight: 600; overflow-wrap: anywhere; }
 .row .meta { grid-column: 2 / 4; font-size: 0.8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
@@ -166,6 +168,7 @@ input[type=number], input[type=date] { background: var(--bg); border: 1px solid 
         el("span", { class: "pill", id: "pill" }, WORD[s.status])),
       el("div", { class: "bar", role: "img", "aria-label": `${money(s.left)} left of ${money(s.houseFund)}, floor ${money(s.floor)}` },
         el("i", { style: `width:${Math.max(0, Math.min(100, s.left / top * 100))}%` })),
+      el("div", { class: "small muted", id: "after" }, s.allPaid ? "All paid." : `${money(s.afterAll)} after all planned payments.`),
       el("div", { class: "small muted" }, (s.room >= 0 ? `${money(s.room)} above` : `${money(-s.room)} below`) + ` the ${money(s.floor)} floor. Green above floor + $250, amber within $250, red below.`),
       el("div", { class: "kv" },
         el("div", {}, el("span", { class: "label" }, "House fund now (tap to change)"), edit("houseFund", s.houseFund, money(s.houseFund))),
@@ -185,9 +188,14 @@ input[type=number], input[type=date] { background: var(--bg); border: 1px solid 
     amt.onchange = () => act(() => api("POST", "/api/plan/payments", { id: p.id, amount: amt.value, _patch: true }));
     const del = el("button", { type: "button", "aria-label": "Delete " + p.name }, "Delete");
     del.onclick = () => { if (del.dataset.sure) act(() => api("DELETE", "/api/plan/payments/" + p.id)); else { del.dataset.sure = 1; del.textContent = "Sure?"; } };
+    let pon = null;
+    if (p.paid) {
+      pon = el("input", { type: "date", class: "pon", "data-paidon": p.id, "aria-label": "Paid on: " + p.name, value: p.paidOn || "" });
+      pon.onchange = () => pon.value && act(() => api("POST", "/api/plan/payments", { id: p.id, paidOn: pon.value, _patch: true }));
+    }
     return el("div", { class: "row" + (p.paid ? " paid" : "") + (late ? " late" : ""), "data-id": p.id },
       cb, el("span", { class: "nm" }, p.name), amt,
-      el("div", { class: "meta" }, el("span", { class: "due" }, (p.paid ? "Paid · due " : late ? "Overdue · " : "Due ") + day(p.due)),
+      el("div", { class: "meta" }, el("span", { class: "due" }, (p.paid ? "Paid · due " : late ? "Overdue · " : "Due ") + day(p.due)), pon,
         el("span", {}, acct ? "from " + acct.name : "from the house fund"), del));
   }
 
