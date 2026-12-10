@@ -1,12 +1,14 @@
 """The Plan page in a real browser at phone width (made-up data)."""
 import threading
 
+import json
 import pytest
 
 pytest.importorskip("playwright")
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 from moneybeam.store import Store  # noqa: E402
+from test_plan import MADE_UP  # noqa: E402
 from moneybeam.web import serve  # noqa: E402
 
 
@@ -14,6 +16,7 @@ from moneybeam.web import serve  # noqa: E402
 def site(tmp_path, monkeypatch):
     monkeypatch.setenv("MONEYBEAM_TODAY", "2026-12-09")
     store = Store(tmp_path / "money.json")
+    store.save_area("plan", json.loads(json.dumps(MADE_UP)))
     srv = serve(store, 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     with sync_playwright() as pw:

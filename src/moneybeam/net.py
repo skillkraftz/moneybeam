@@ -1,6 +1,7 @@
-"""Where the page lives: one place for the ports and the phone address."""
+"""Where the page lives: one place for the ports. The phone's hostname is a setting in the data file (settings.tailnetHost)."""
 PORT = 3120
 TAILNET_PORT = 8441  # daybeam uses 8443
-TAILNET_HOST = "xps-1.tail9babd7.ts.net"
-TAILNET_URL = f"https://{TAILNET_HOST}:{TAILNET_PORT}"
-LOCAL_HOSTS = ("127.0.0.1", "localhost", TAILNET_HOST)  # the only names a request may be addressed to
+
+
+def tailnet_url(host):
+    return f"https://{host}:{TAILNET_PORT}" if host else None

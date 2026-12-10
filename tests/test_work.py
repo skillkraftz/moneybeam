@@ -12,6 +12,8 @@ from moneybeam.web import serve
 from test_views import acc, act, it, money
 
 TODAY = date(2027, 5, 15)
+CP = [{"month": "2027-03", "target": 1000, "text": "a"}, {"month": "2027-06", "target": 2000, "text": "b"},
+      {"month": "2027-09", "target": 3000, "text": "c"}, {"month": "2027-12", "target": 4200, "text": "d"}]
 CATS = [{"id": "work", "name": "Work", "color": "#1f8fd6"}, {"id": "gig", "name": "Gigs", "color": "#2e9e5b"},
         {"id": "ben", "name": "Benefits", "color": "#aaaaaa"}]
 
@@ -28,7 +30,7 @@ def by_month(w):
 
 
 def test_axis_is_dec_2026_to_dec_2027_with_targets():
-    w = work.work_income(data(), TODAY)
+    w = work.work_income(data(), TODAY, CP)
     ms = [m["month"] for m in w["months"]]
     assert ms[0] == "2026-12" and ms[-1] == "2027-12" and len(ms) == 13
     t = {m["month"]: m["target"] for m in w["months"]}
@@ -58,7 +60,7 @@ def test_ssdi_and_break_even_marker_never_count():
     items = [it("job", "deposit", 500, "2027-06-10", "chk", category="work"),
              it("ssdi", "deposit", 1300, "2027-06-03", "chk", category="work"),
              it("be", "deposit", 360, "2027-06-01", "chk", category="work", note="break even marker")]
-    b = by_month(work.work_income(data(actuals=acts, items=items), TODAY))
+    b = by_month(work.work_income(data(actuals=acts, items=items), TODAY, CP))
     assert b["2027-04"]["actual"] == 700
     assert b["2027-06"]["planned"] == 500
 
@@ -66,14 +68,14 @@ def test_ssdi_and_break_even_marker_never_count():
 def test_a_transfer_pair_is_not_income():
     acts = [act("o", "2027-04-02", -400, "sav", category="work"), act("i", "2027-04-02", 400, "chk", category="work"),
             act("p", "2027-04-09", 250, category="work")]
-    assert by_month(work.work_income(data(actuals=acts), TODAY))["2027-04"]["actual"] == 250
+    assert by_month(work.work_income(data(actuals=acts), TODAY, CP))["2027-04"]["actual"] == 250
 
 
 def test_planned_is_future_only_and_lighter_than_actual_months():
     items = [it("job", "deposit", 600, "2027-01-05", "chk", category="work"),
              it("other", "deposit", 900, "2027-01-05", "chk", category="gig")]
     acts = [act("a", "2027-05-01", 600, category="work")]     # real data covers the account through May 1
-    b = by_month(work.work_income(data(actuals=acts, items=items), TODAY))
+    b = by_month(work.work_income(data(actuals=acts, items=items), TODAY, CP))
     assert b["2027-03"]["planned"] == 0                         # a past month shows what happened only
     assert b["2027-05"]["planned"] == 600                       # the 5th is after the covered day... of May 1
     assert b["2027-05"]["actual"] == 600
@@ -84,7 +86,7 @@ def test_this_month_and_pace_are_last_three_full_months_times_twelve():
     acts = [act("m", "2027-01-10", 9999, category="work"),     # too old
             act("a", "2027-02-10", 1000, category="work"), act("b", "2027-03-10", 2000, category="work"),
             act("c", "2027-04-10", 3000, category="work"), act("d", "2027-05-03", 800, category="work")]
-    w = work.work_income(data(actuals=acts), TODAY)
+    w = work.work_income(data(actuals=acts), TODAY, CP)
     assert w["pace"]["months"] == ["2027-02", "2027-03", "2027-04"]
     assert w["pace"]["avg"] == 2000 and w["pace"]["perYear"] == 24000
     assert w["thisMonth"]["month"] == "2027-05" and w["thisMonth"]["actual"] == 800
@@ -92,7 +94,7 @@ def test_this_month_and_pace_are_last_three_full_months_times_twelve():
 
 
 def test_pace_spans_the_year_boundary():
-    w = work.work_income(data(actuals=[act("a", "2026-12-10", 3000, category="work")]), date(2027, 1, 12))
+    w = work.work_income(data(actuals=[act("a", "2026-12-10", 3000, category="work")]), date(2027, 1, 12), CP)
     assert w["pace"]["months"] == ["2026-10", "2026-11", "2026-12"] and w["pace"]["perYear"] == 12000
     assert w["thisMonth"]["target"] == 1000
 
@@ -103,13 +105,13 @@ def test_category_default_pick_and_none():
     assert work.work_category(data(workIncome={"category": "gig"})) == "gig"
     assert work.work_category(data(workIncome={"category": "gone"})) == "work"   # a deleted pick falls back to the default
     none = dict(data(), categories=[{"id": "g", "name": "Gigs", "color": "#000"}])
-    w = work.work_income(none, TODAY)
+    w = work.work_income(none, TODAY, CP)
     assert w["category"] is None and w["pace"]["perYear"] is None and all(m["actual"] == 0 for m in w["months"])
 
 
 def test_picking_another_category_counts_that_one():
     acts = [act("a", "2027-04-02", 700, category="work"), act("b", "2027-04-03", 90, category="gig")]
-    assert by_month(work.work_income(data(actuals=acts, workIncome={"category": "gig"}), TODAY))["2027-04"]["actual"] == 90
+    assert by_month(work.work_income(data(actuals=acts, workIncome={"category": "gig"}), TODAY, CP))["2027-04"]["actual"] == 90
 
 
 @pytest.fixture

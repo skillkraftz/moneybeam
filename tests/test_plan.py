@@ -10,6 +10,19 @@ from moneybeam import plan
 from moneybeam.store import Invalid, Store
 from moneybeam.web import serve
 
+MADE_UP = {"houseFund": 3255, "floor": 2000, "payments": [
+    {"id": "windshield", "name": "Windshield", "amount": 290, "due": "2026-12-10", "paid": False, "account": ""},
+    {"id": "rg-e", "name": "RG&E", "amount": 141.98, "due": "2026-12-18", "paid": False, "account": ""},
+    {"id": "algoviewz-close", "name": "AlgoViewz close", "amount": 620, "due": "2026-12-31", "paid": False, "account": ""},
+    {"id": "credit-card", "name": "Credit card", "amount": 35, "due": "2026-12-31", "paid": False, "account": ""}]}
+
+
+def mk(tmp_path):
+    """A store whose plan is the made-up list above (a new file's plan is empty)."""
+    st = Store(tmp_path / "money.json")
+    st.save_area("plan", json.loads(json.dumps(MADE_UP)))
+    return st
+
 
 def test_status_bands():
     assert plan.status(2600, 2000) == "green"
@@ -40,7 +53,7 @@ def test_checking_counts_in_left_only_when_entered():
 
 
 def test_settings_checking_and_updated_stamp(tmp_path):
-    st = Store(tmp_path / "money.json")
+    st = mk(tmp_path)
     assert st.plan()["checking"] is None and st.plan()["updated"] is None
     r = st.plan_settings({"checking": "250.5"})
     assert r["checking"] == 250.5 and st.plan()["checking"] == 250.5
@@ -52,23 +65,15 @@ def test_settings_checking_and_updated_stamp(tmp_path):
     assert st.plan()["houseFund"] == 3255  # untouched
 
 
-def test_seed_when_empty_only(tmp_path):
+def test_new_file_has_an_empty_plan(tmp_path):
     st = Store(tmp_path / "money.json")
-    p = st.plan()
-    assert [(x["name"], x["amount"], x["due"]) for x in p["payments"]] == [
-        ("Windshield", 290, "2026-12-10"), ("RG&E", 141.98, "2026-12-18"),
-        ("AlgoViewz close", 620, "2026-12-31"), ("Credit card", 35, "2026-12-31")]
-    assert p["houseFund"] == 3255 and p["floor"] == 2000
-    ids = [x["id"] for x in st.plan()["payments"]]
-    assert ids == [x["id"] for x in p["payments"]]  # stable before any write
-    for x in list(p["payments"]):
-        st.plan_delete(x["id"])
-    assert st.plan()["payments"] == []  # emptied on purpose: not seeded again
-    assert Store(tmp_path / "money.json").plan()["payments"] == []
+    assert st.plan()["payments"] == [] and st.plan()["houseFund"] == 0 and not (tmp_path / "money.json").exists()
+    mk(tmp_path).plan_delete("windshield")
+    assert [x["name"] for x in Store(tmp_path / "money.json").plan()["payments"]] == ["RG&E", "AlgoViewz close", "Credit card"]
 
 
 def test_existing_plan_is_not_reseeded(tmp_path):
-    st = Store(tmp_path / "money.json")
+    st = mk(tmp_path)
     st.plan_upsert({"name": "Mine", "amount": 5, "due": "2026-12-20"})
     names = [x["name"] for x in st.plan()["payments"]]
     assert "Mine" in names
@@ -77,7 +82,7 @@ def test_existing_plan_is_not_reseeded(tmp_path):
 
 
 def test_upsert_validates_and_patches(tmp_path):
-    st = Store(tmp_path / "money.json")
+    st = mk(tmp_path)
     pid = st.plan()["payments"][0]["id"]
     st.plan_upsert({"id": pid, "amount": 300.5, "_patch": True})
     row = next(x for x in st.plan()["payments"] if x["id"] == pid)
@@ -91,7 +96,7 @@ def test_upsert_validates_and_patches(tmp_path):
 
 
 def test_plan_does_not_touch_money_or_rge(tmp_path):
-    st = Store(tmp_path / "money.json")
+    st = mk(tmp_path)
     st.rge_import([{"id": "2026-01-01"}], [])
     st.plan_upsert({"name": "X", "amount": 1, "due": "2026-12-20"})
     assert st.rge()["bills"] == [{"id": "2026-01-01"}]
@@ -107,7 +112,7 @@ def call(base, method, path, body=None):
 
 
 def test_api(tmp_path):
-    srv = serve(Store(tmp_path / "money.json"), 0)
+    srv = serve(mk(tmp_path), 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
         base = f"http://127.0.0.1:{srv.server_address[1]}"
@@ -130,7 +135,7 @@ def test_api(tmp_path):
 
 def test_paid_date_stored_cleared_and_editable(tmp_path, monkeypatch):
     monkeypatch.setenv("MONEYBEAM_TODAY", "2026-12-10")
-    st = Store(tmp_path / "money.json")
+    st = mk(tmp_path)
     pid = st.plan()["payments"][0]["id"]
     row = st.plan_upsert({"id": pid, "paid": True, "_patch": True})
     assert row["paidOn"] == "2026-12-10"  # today when marked paid
@@ -155,7 +160,7 @@ def test_summary_after_all_and_all_paid():
 
 
 def test_sorted_by_due_paid_last(tmp_path):
-    st = Store(tmp_path / "money.json")
+    st = mk(tmp_path)
     st.plan_upsert({"id": "windshield", "paid": True, "_patch": True})
     pays = st.plan()["payments"]
     assert [p["id"] for p in pays][-1] == "windshield"

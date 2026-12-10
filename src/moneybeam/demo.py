@@ -89,6 +89,13 @@ STATEMENTS = [  # made-up bank statements: April and May, then June up to today 
         _tx("2026-06-06", -200, "TRANSFER HOUSE FUND", ""), _tx("2026-06-08", -61.08, "GROCERY MART 22", "Food"), _tx("2026-06-08", -4.5, "CORNER COFFEE", "Food"),
         _tx("2026-06-09", -4.5, "CORNER COFFEE", "Food"), _tx("2026-06-09", -42.7, "SHELL OIL 1234", "Car"), _tx("2026-06-10", 80, "TUTORING VENMO", "Side gigs")]},
 ]
+DEMO_PLAN = {"houseFund": 3000, "floor": 1500, "payments": [
+    {"id": "car-tires", "name": "Car tires", "amount": 320, "due": "2026-06-12", "paid": False, "account": ""},
+    {"id": "electric", "name": "Electric", "amount": 95.5, "due": "2026-06-18", "paid": False, "account": ""},
+    {"id": "dentist", "name": "Dentist", "amount": 180, "due": "2026-06-30", "paid": False, "account": ""},
+    {"id": "water", "name": "Water", "amount": 40, "due": "2026-06-05", "paid": True, "paidOn": "2026-06-05", "account": ""}]}
+DEMO_CHECKPOINTS = [{"month": "2027-03", "target": 1000, "text": "$1,000 a month"}, {"month": "2027-06", "target": 2000, "text": "about $2,000 a month"},
+                    {"month": "2027-09", "target": 3000, "text": "$3,000 a month"}, {"month": "2027-12", "target": 4200, "text": "about $4,200 a month"}]
 SCENARIOS = [("Rent up, no streaming", "2026-07-01"), ("Move to a cheaper place and keep the car for another year while the kids finish school", "2026-09-01")]
 
 
@@ -124,6 +131,7 @@ def build(tmp):
     full.upsert("items", {**rent, "amount": 1450}, sc)
     full.delete("items", "stream", sc)
     full.scenario_create(SCENARIOS[1][0], SCENARIOS[1][1], created=TODAY)
+    full.save_areas({"plan": DEMO_PLAN, "settings": {"tailnetHost": None, "workCheckpoints": DEMO_CHECKPOINTS}})
     full.rge_import(_rge_bills(), [{"file": "RGE-12-26.pdf", "why": "not an RG&E bill (no statement date found)"}])
     return full, Store(tmp / "empty.json")
 

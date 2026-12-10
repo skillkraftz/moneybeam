@@ -145,10 +145,10 @@ def test_old_file_migrates_and_is_backed_up_once(tmp_path):
     st = Store(p)
     a = st.money()["accounts"][0]
     assert (a["kind"], a["group"], a["inOnly"]) == ("checking", "Personal", False)
-    assert [f.name for f in tmp_path.iterdir()] == ["money.json"]  # reading alone writes nothing
+    baks = [f for f in tmp_path.iterdir() if ".bak-" in f.name]  # loading an old file is its first write (the one-time upgrade)
+    assert len(baks) == 1 and json.loads(baks[0].read_text()) == OLD  # an exact copy of the old file, made before it
     st.upsert("accounts", {"name": "Savings", "kind": "savings", "balance": 1, "asOf": "2026-06-01"})
-    baks = [f for f in tmp_path.iterdir() if ".bak-" in f.name]
-    assert len(baks) == 1 and json.loads(baks[0].read_text()) == OLD  # an exact copy of the old file
+    assert [f for f in tmp_path.iterdir() if ".bak-" in f.name] == baks
     st.upsert("accounts", {"name": "Another", "balance": 1, "asOf": "2026-06-01"})
     assert len([f for f in tmp_path.iterdir() if re.search(r"\.bak-\d{8}-\d{6}$", f.name)]) == 1  # no second migration copy (the daily one is separate)
     saved = json.loads(p.read_text())["money"]

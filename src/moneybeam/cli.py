@@ -1,9 +1,9 @@
 """moneybeam: Money calendar: when money lands, when bills drop, what to keep on hand"""
-import argparse, re, subprocess, sys
+import argparse, json, re, subprocess, sys
 from pathlib import Path
 
 from . import __version__
-from .net import PORT, TAILNET_PORT, TAILNET_URL
+from .net import PORT, TAILNET_PORT, tailnet_url
 
 REPO = Path(__file__).resolve().parents[2]
 UNIT = Path("~/.config/systemd/user/moneybeam.service").expanduser()
@@ -78,11 +78,23 @@ def served_port(call):
     return None
 
 
+def host_setting(data_path):
+    """settings.tailnetHost of the data file, read-only (never written, never fails): None when not set."""
+    try:
+        h = (json.loads(Path(data_path).expanduser().read_text()).get("settings") or {}).get("tailnetHost")
+        return h.strip().lower() or None if isinstance(h, str) else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
 def ui_command(a, call=None):
     """Where the page is; --tailscale / --off publish/unpublish it on the tailnet (HTTPS port in net.py, never Funnel)."""
     call = call or run_both
+    from .store import DEFAULT_PATH
+    url = tailnet_url(host_setting(getattr(a, "data", None) or DEFAULT_PATH))
     if not (a.tailscale or a.off):
-        print(f"laptop: http://127.0.0.1:{PORT}\nphone (after `moneybeam ui --tailscale`): {TAILNET_URL}")
+        print(f"laptop: http://127.0.0.1:{PORT}\nphone (after `moneybeam ui --tailscale`): "
+              f"{url or 'set settings.tailnetHost in the data file first'}")
         live = served_port(call)
         if live and live != TAILNET_PORT:
             print(f"note: tailscale serves it on port {live}, but moneybeam expects {TAILNET_PORT}; the two differ. "
@@ -92,7 +104,7 @@ def ui_command(a, call=None):
           ["tailscale", "serve", "--bg", f"--https={TAILNET_PORT}", f"http://127.0.0.1:{PORT}"]
     rc, out = call(cmd)
     if rc == 0:
-        print("tailscale serve is off" if a.off else f"on the tailnet (not the internet): {TAILNET_URL}")
+        print("tailscale serve is off" if a.off else f"on the tailnet (not the internet): {url or 'port ' + str(TAILNET_PORT)}")
         return 0
     text = out.lower()
     if "access denied" in text or "operator" in text or "permission" in text:
@@ -206,6 +218,7 @@ def main(argv=None):
     u = sub.add_parser("ui", help="where the web page is; --tailscale makes it reachable from the phone")
     u.add_argument("--tailscale", action="store_true", help=f"publish on the tailnet over HTTPS (port {TAILNET_PORT})")
     u.add_argument("--off", action="store_true", help="stop publishing on the tailnet")
+    u.add_argument("--data", default=DEFAULT_PATH, help="the data file (its settings.tailnetHost is the phone address)")
     i = sub.add_parser("import", help="load a seed JSON file (categories, accounts, items, goals)")
     i.add_argument("file")
     i.add_argument("--replace", action="store_true", help="overwrite existing data")

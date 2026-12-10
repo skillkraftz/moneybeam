@@ -1,10 +1,5 @@
 """The Plan page: a short list of planned payments and how much of the house fund is left once the unpaid ones are
-paid, against a floor. Pure functions; the rows live in the data file under the key "plan" (see Store.plan)."""
-SEED = {"houseFund": 3255, "floor": 2000, "payments": [
-    {"name": "Windshield", "amount": 290, "due": "2026-12-10"},
-    {"name": "RG&E", "amount": 141.98, "due": "2026-12-18"},
-    {"name": "AlgoViewz close", "amount": 620, "due": "2026-12-31"},
-    {"name": "Credit card", "amount": 35, "due": "2026-12-31"}]}
+paid, against a floor. Pure functions; the rows live in the data file under the key "plan" (see Store.plan); a new file has an empty plan."""
 AMBER = 250  # within this much above the floor is amber
 
 
