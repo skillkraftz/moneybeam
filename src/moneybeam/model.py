@@ -289,6 +289,7 @@ def timeline(accounts, items, today, years=5, group=None, hist=None):
                 "startTotal": 0.0, "events": []}
     asof = {a["id"]: parse(a["asOf"]) for a in sc.track}
     cov = eff_cov(hist, asof)
+    by_id = {a["id"]: a for a in (hist["actuals"] if hist else [])}  # once: the pair lookup below is per event
     mine = [parse(a["date"]) for a in (hist["actuals"] if hist else []) if a["account"] in cov]
     h0 = min(today, max(min(mine), add_months(today, -12 * HISTORY_YEARS))) if mine else today
     bal = {a["id"]: value(a) for a in sc.track}
@@ -313,7 +314,7 @@ def timeline(accounts, items, today, years=5, group=None, hist=None):
                  "balance": round(bal[acc], 2), "total": round(total, 2)}
             if act:
                 e["actual"] = True
-                p = next((x for x in hist["actuals"] if x["id"] == hist["pairs"].get(act["id"])), None)
+                p = by_id.get(hist["pairs"].get(act["id"]))
                 if p:
                     e["transfer"] = {"from": act["account"] if amt < 0 else p["account"], "to": p["account"] if amt < 0 else act["account"]}
                 elif act.get("transfer"):

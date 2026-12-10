@@ -1,12 +1,10 @@
 """The web page and its JSON API, on 127.0.0.1 only (`moneybeam ui --tailscale` shares it with the phone)."""
-import hashlib
 import json
 from urllib.parse import parse_qs, urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import __version__
-from .net import LOCAL_HOSTS
 from . import draft, history, plan, rge, spend, views, work
 from .model import REPEATS, compute, effective_items, find_scenario, timeline, total_series, ui_items, visible_actuals, group_of
 from .store import COLLECTIONS, Conflict, DataUnreadable, Invalid, NotFound, today
@@ -79,7 +77,7 @@ def make_handler(store):
                     shown.pop("actuals")
                     mine = {a["id"] for a in data["accounts"] if not group or group_of(a) == group}
                     shown["imports"] = [b for b in data["imports"] if b["account"] in mine]
-                    out["actualsKey"] = hashlib.md5(json.dumps(data["actuals"], sort_keys=True).encode()).hexdigest()[:12]
+                    out["actualsKey"] = store.actuals_key(data["actuals"])
                     out.update({"data": shown, "repeats": {k: v[0] for k, v in REPEATS.items()},
                                 "year": y, "monthNum": m, "version": __version__})
                     return out
@@ -93,7 +91,7 @@ def make_handler(store):
                     return views.views(data, today(), int(q.get("months") or 12), q.get("group") or None, sid)
                 return self.guarded(vw)
             if path == "/api/work-income":
-                return self.guarded(lambda: work.work_income(store.money(), today()))
+                return self.guarded(lambda: work.work_income(store.money(), today(), store.settings()["workCheckpoints"]))
             if path in ("/rge", "/rge.html"):
                 return self.send(200, (UI / "rge.html").read_bytes(), "text/html; charset=utf-8")
             if path == "/api/rge":
@@ -167,10 +165,15 @@ def make_handler(store):
             """Writes only from this page: a local or tailnet Host, no foreign Origin, and (POST) a JSON or CSV body.
             A web page on another site can send a text/plain POST without asking; this is what stops it."""
             host = (urlsplit("//" + (self.headers.get("Host") or "")).hostname or "").lower()
-            if host not in LOCAL_HOSTS:
+            try:
+                tail = store.settings()["tailnetHost"]
+            except DataUnreadable:
+                tail = None  # the write itself will answer 500; only this machine is let in meanwhile
+            allowed = ("127.0.0.1", "localhost") + ((tail,) if tail else ())
+            if host not in allowed:
                 return self.send(403, {"error": "refused: wrong Host"}) or True
             origin = self.headers.get("Origin")
-            if origin is not None and (urlsplit(origin).hostname or "").lower() not in LOCAL_HOSTS:
+            if origin is not None and (urlsplit(origin).hostname or "").lower() not in allowed:
                 return self.send(403, {"error": "refused: another site cannot change your data"}) or True
             if json_only:
                 ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()

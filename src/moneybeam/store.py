@@ -1,6 +1,7 @@
 """The data file: ~/.local/share/moneybeam/money.json, written atomically.
 Top-level keys are areas: "money" now; a later pantry/kitchen part gets its own key."""
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -13,6 +14,7 @@ from pathlib import Path
 
 import uuid
 
+from . import legacy
 from . import plan as plan_mod
 from .actuals import BadImport, fingerprint, parse_csv, prepare
 from .model import DEFAULT_GROUP, REPEATS, find_scenario
@@ -48,10 +50,17 @@ class FileLock:
 
     def __enter__(self):
         self.rlock.acquire()
-        if self.depth == 0:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.fd = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600)
-            fcntl.flock(self.fd, fcntl.LOCK_EX)
+        try:
+            if self.depth == 0:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                self.fd = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600)
+                fcntl.flock(self.fd, fcntl.LOCK_EX)
+        except BaseException:  # a failed enter never reaches __exit__: let go here, or the next writer hangs
+            if self.fd is not None:
+                os.close(self.fd)
+                self.fd = None
+            self.rlock.release()
+            raise
         self.depth += 1
         return self
 
@@ -157,7 +166,53 @@ class Store:
     def __init__(self, path=DEFAULT_PATH):
         self.path = Path(path).expanduser()
         self.lock = FileLock(self.path.with_name(self.path.name + ".lock"))
+        self._akey = None  # (file stamp, md5 of the actuals), see actuals_key
+        self._upgrade()
 
+    def _upgrade(self):
+        """The one-time upgrade of an old file (no "settings" key): write the plan seed (unless it already has a plan) and
+        the settings the code used to hold, in one locked save with the daily backup first (see legacy.py). A new file, a
+        file already upgraded and an unreadable file are left alone."""
+        try:
+            with self.lock:
+                if not self.path.exists():
+                    return
+                raw = self.load_all()
+                if not isinstance(raw, dict) or AREA not in raw or "settings" in raw:
+                    return
+                add = {"settings": copy.deepcopy(legacy.SETTINGS)}
+                if "plan" not in raw:
+                    add["plan"] = copy.deepcopy(legacy.PLAN)
+                self.save_areas(add)
+        except DataUnreadable:
+            pass
+
+    def actuals_key(self, actuals):
+        """A short hash of the actuals for the page to see changes. Cached by the file's stamp (inode, mtime, size): every
+        write replaces the file, so an unchanged stamp means unchanged actuals."""
+        try:
+            st = self.path.stat()
+            stamp = (st.st_ino, st.st_mtime_ns, st.st_size)
+        except OSError:
+            stamp = None
+        if stamp is not None and self._akey and self._akey[0] == stamp:
+            return self._akey[1]
+        h = hashlib.md5(json.dumps(actuals, sort_keys=True).encode()).hexdigest()[:12]
+        self._akey = (stamp, h) if stamp is not None else None
+        return h
+
+    def settings(self):
+        """{"tailnetHost": str or None, "workCheckpoints": [{month, target, text}]} from the file's "settings" key."""
+        r = self.load_all().get("settings") or {}
+        host, cps = r.get("tailnetHost"), r.get("workCheckpoints") or []
+        ok = (host is None or isinstance(host, str)) and isinstance(cps, list) and all(
+            isinstance(c, dict) and isinstance(c.get("month"), str) and re.fullmatch(r"\d{4}-\d{2}", c["month"])
+            and isinstance(c.get("target"), (int, float)) and not isinstance(c["target"], bool) for c in cps)
+        if not ok:
+            raise DataUnreadable(f"the settings in {self.path} are invalid; nothing was changed. "
+                                 "Fix them or restore a money.json.bak-* copy beside it.")
+        return {"tailnetHost": (host or "").strip().lower() or None,
+                "workCheckpoints": [{"month": c["month"], "target": c["target"], "text": str(c.get("text") or "")} for c in cps]}
     def load_all(self):
         try:
             return json.loads(self.path.read_text())
@@ -189,19 +244,28 @@ class Store:
             return out
 
     # ---- the Plan page: planned payments under their own top-level key "plan" (see plan.py) ----
+    def _check_plan(self, r):
+        """The plan block must have the shape the page and the sums rely on, else DataUnreadable (a 500 with words,
+        nothing written)."""
+        def num(v, null=False):
+            return (v is None and null) or (isinstance(v, (int, float)) and not isinstance(v, bool))
+        pays = r.get("payments", []) if isinstance(r, dict) else None
+        ok = (isinstance(r, dict) and num(r.get("houseFund", 0)) and num(r.get("floor", 0)) and num(r.get("checking"), True)
+              and isinstance(pays, list) and all(
+                  isinstance(p, dict) and isinstance(p.get("id"), str) and isinstance(p.get("name"), str)
+                  and num(p.get("amount")) and isinstance(p.get("due"), str) for p in pays))
+        if not ok:
+            raise DataUnreadable(f"the plan in {self.path} is invalid; nothing was changed. "
+                                 "Fix it or restore a money.json.bak-* copy beside it.")
+
     def plan(self):
-        """{"houseFund", "floor", "payments": [{id, name, amount, due, paid, account}]}, sorted. A file that never had a
-        plan shows the seed (not written until the first change); once saved, an empty list stays empty."""
+        """{"houseFund", "floor", "payments": [{id, name, amount, due, paid, account}]}, sorted. A file with no plan block
+        shows an empty plan (nothing written until the first change); a malformed block is DataUnreadable."""
         r = self.load_all().get("plan")
         if r is None:
-            taken = set()
-            pays = []
-            for p in plan_mod.SEED["payments"]:
-                pid = slug(p["name"], taken)
-                taken.add(pid)
-                pays.append({"id": pid, "paid": False, "account": "", **p})
-            r = {"houseFund": plan_mod.SEED["houseFund"], "floor": plan_mod.SEED["floor"], "payments": pays}
-        pays = sorted((dict(p) for p in r.get("payments") or []), key=plan_mod.sort_key)
+            r = {"houseFund": 0, "floor": 0, "payments": []}
+        self._check_plan(r)
+        pays = sorted(({"paid": False, "account": "", **p} for p in r.get("payments") or []), key=plan_mod.sort_key)
         return {"houseFund": r.get("houseFund", 0), "floor": r.get("floor", 0), "checking": r.get("checking"),
                 "updated": r.get("updated"), "payments": pays}
 
@@ -285,6 +349,11 @@ class Store:
 
     def save_area(self, key, value):
         """Write one top-level area of the file ("money", "rge"), leaving the other areas as they are."""
+        self.save_areas({key: value})
+
+    def save_areas(self, areas):
+        """Write several top-level areas in one save. A file written by this version always has a "settings" key (even
+        empty), which is how a new file is told apart from an old one that still needs the one-time upgrade."""
         with self.lock:
             allv = self.load_all()
             if self.path.exists() and is_old(allv.get(AREA, {})):  # the first write to an old file keeps a copy
@@ -292,7 +361,8 @@ class Store:
                     self.path.name + datetime.now().strftime(".bak-%Y%m%d-%H%M%S")))
             if not (self.path.exists() and is_old(allv.get(AREA, {}))):  # (an old file already got its own copy above)
                 self.daily_backup()
-            allv[key] = value
+            allv.update(areas)
+            allv.setdefault("settings", {})
             self.path.parent.mkdir(parents=True, exist_ok=True)
             fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".money-", suffix=".tmp")
             try:
@@ -366,6 +436,8 @@ class Store:
                 raise Conflict("this account is still used by an item")
             if coll == "accounts" and any(a["account"] == id_ for a in m["actuals"]):
                 raise Conflict("this account still has transactions")
+            if coll == "accounts" and any(p.get("account") == id_ for p in self.plan()["payments"]):
+                raise Conflict("this account is still used by a planned payment")
             m[coll] = [r for r in m[coll] if r["id"] != id_]
             self.save_money(m)
 

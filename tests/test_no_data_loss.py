@@ -20,6 +20,9 @@ def store(tmp_path):
     (tmp_path / "seed.json").write_text(json.dumps(SEED))
     s = Store(tmp_path / "money.json")
     s.import_file(tmp_path / "seed.json")
+    raw = json.loads(s.path.read_text())
+    raw["settings"] = {"tailnetHost": "box.example.ts.net"}  # (written directly: no backup of its own)
+    s.path.write_text(json.dumps(raw))
     return s
 
 
@@ -60,21 +63,21 @@ def test_only_the_last_14_backups_are_kept(store, monkeypatch):
 
 # 2. phone port
 def test_one_tailnet_port_constant():
-    assert net.TAILNET_PORT == 8441 and net.TAILNET_URL.endswith(":8441")
+    assert net.TAILNET_PORT == 8441 and net.tailnet_url("h.example.ts.net").endswith(":8441")
     seen = []
     cli.ui_command(type("A", (), {"tailscale": True, "off": False}), call=lambda c: seen.append(c) or (0, ""))
     assert f"--https={net.TAILNET_PORT}" in seen[0]
 
 
 def test_ui_reports_when_tailscale_disagrees(capsys):
-    out = "https://xps-1.tail9babd7.ts.net:8444 (tailnet only)\n|-- / proxy http://127.0.0.1:3120\n"
+    out = "https://box.example.ts.net:8444 (tailnet only)\n|-- / proxy http://127.0.0.1:3120\n"
     cli.ui_command(type("A", (), {"tailscale": False, "off": False}), call=lambda c: (0, out))
     text = capsys.readouterr().out
     assert "8444" in text and "8441" in text and "differ" in text.lower()
 
 
 def test_ui_quiet_when_tailscale_agrees(capsys):
-    out = f"https://xps-1.tail9babd7.ts.net:{net.TAILNET_PORT} (tailnet only)\n|-- / proxy http://127.0.0.1:3120\n"
+    out = f"https://box.example.ts.net:{net.TAILNET_PORT} (tailnet only)\n|-- / proxy http://127.0.0.1:3120\n"
     cli.ui_command(type("A", (), {"tailscale": False, "off": False}), call=lambda c: (0, out))
     assert "differ" not in capsys.readouterr().out.lower()
 
@@ -148,7 +151,7 @@ def test_same_origin_json_and_tailnet_origin_work(server):
     port, store = server
     assert post(port, BODY, {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{port}"})[0] == 200
     ok = json.dumps({"name": "Ok", "color": "#00ff00"})
-    h = {"Content-Type": "application/json; charset=utf-8", "Host": net.TAILNET_HOST, "Origin": net.TAILNET_URL}
+    h = {"Content-Type": "application/json; charset=utf-8", "Host": "box.example.ts.net", "Origin": net.tailnet_url("box.example.ts.net")}
     assert post(port, ok, h)[0] == 200
 
 

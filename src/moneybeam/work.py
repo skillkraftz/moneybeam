@@ -16,9 +16,9 @@ from .spend import BREAK_EVEN
 DEFAULT_NAMES = ("work", "work income", "income: work", "income (work)")
 SSDI = re.compile(r"\bssdi\b|social\s+security\s+disability|\bssd\b", re.I)
 
-# The 2027 checkpoints: $1,000 each month of Q1; then straight lines to $2,000 (June), $3,000 (September), $4,200 (December).
-CHECKPOINTS = [("2027-03", 1000, "$1,000 a month, every month of Q1"), ("2027-06", 2000, "about $2,000 a month"),
-               ("2027-09", 3000, "$3,000 a month, 3 months running"), ("2027-12", 4200, "about $4,200 a month ($50k a year)")]
+# The checkpoints are a setting in the data file (settings.workCheckpoints: [{month, target, text}], oldest first): the
+# target is flat up to the first one, then straight lines between them; none before January of the first one's year or
+# after the last.
 FIRST_MONTH, LAST_MONTH = "2026-12", "2027-12"  # the chart: December 2026, then all of 2027
 
 
@@ -26,18 +26,24 @@ def _key(y, m):
     return f"{y:04d}-{m:02d}"
 
 
-def target(key):
-    """The goal for a month (YYYY-MM): $1,000 for January to March 2027, then a straight line between the checkpoints.
-    None for a month outside 2027."""
-    if not key.startswith("2027-"):
+def _idx(key):
+    return int(key[:4]) * 12 + int(key[5:7])
+
+
+def target(key, checkpoints):
+    """The goal for a month (YYYY-MM): the first checkpoint's amount up to its month (from January of its year), then a
+    straight line between the checkpoints. None outside that span, or with no checkpoints."""
+    pts = [(_idx(c["month"]), float(c["target"])) for c in checkpoints or []]
+    if not pts:
         return None
-    m = int(key[5:])
-    if m <= 3:
-        return 1000.0
-    pts = [(int(k[5:]), float(v)) for k, v, _ in CHECKPOINTS]
+    k = _idx(key)
+    if k < int(checkpoints[0]["month"][:4]) * 12 + 1 or k > pts[-1][0]:
+        return None
+    if k <= pts[0][0]:
+        return pts[0][1]
     for (a, va), (b, vb) in zip(pts, pts[1:]):
-        if a < m <= b:
-            return round(va + (vb - va) * (m - a) / (b - a), 2)
+        if a < k <= b:
+            return round(va + (vb - va) * (k - a) / (b - a), 2)
     return None
 
 
@@ -86,19 +92,19 @@ def monthly(data, today, keys):
         acc = it["account"]
         for d in occurrences(it, lo, hi):
             k = _key(d.year, d.month)
-            if k < this or d <= asof.get(acc, date.min) or (acc in cov and d <= cov[acc]):
+            if k not in out or k < this or d <= asof.get(acc, date.min) or (acc in cov and d <= cov[acc]):
                 continue  # past months show only what happened; a covered day is already in the actuals
             out[k]["planned"] += it["amount"]
     return {k: {n: round(v, 2) for n, v in row.items()} for k, row in out.items()}
 
 
-def work_income(data, today):
+def work_income(data, today, checkpoints=()):
     """Everything the Work income section draws:
     "category": the id counted (None: none picked and no default found), "categories": [{"id","name"}] to pick from,
     "picked": the saved pick or None, "months": [{"month","target","actual","planned","kind"}] December 2026 to December 2027,
     "thisMonth": {"month","actual","planned","target"} (target None outside 2027),
     "pace": {"perYear","avg","months"}: the 3 full months before this one, averaged, times 12 (None when there is no category),
-    "checkpoints": [{"month","target","text"}]."""
+    "checkpoints": [{"month","target","text"}] (the setting, passed in)."""
     keys, d = [], date(2026, 12, 1)
     while _key(d.year, d.month) <= LAST_MONTH:
         keys.append(_key(d.year, d.month))
@@ -111,13 +117,13 @@ def work_income(data, today):
         last3.insert(0, _key(d.year, d.month))
     sums = monthly(data, today, sorted(set(keys) | set(last3)))
     cat = work_category(data)
-    months = [{"month": k, "target": target(k), "actual": sums[k]["actual"], "planned": sums[k]["planned"],
+    months = [{"month": k, "target": target(k, checkpoints), "actual": sums[k]["actual"], "planned": sums[k]["planned"],
                "kind": "past" if k < this else "now" if k == this else "future"} for k in keys]
     row = sums.get(this) or monthly(data, today, [this])[this]
     avg = sum(sums[k]["actual"] for k in last3) / 3
     return {"today": today.isoformat(), "category": cat, "picked": (data.get("workIncome") or {}).get("category"),
             "categories": [{"id": c["id"], "name": c["name"]} for c in data["categories"]],
             "months": months,
-            "thisMonth": {"month": this, "actual": row["actual"], "planned": row["planned"], "target": target(this)},
+            "thisMonth": {"month": this, "actual": row["actual"], "planned": row["planned"], "target": target(this, checkpoints)},
             "pace": {"perYear": round(avg * 12, 2) if cat else None, "avg": round(avg, 2), "months": last3},
-            "checkpoints": [{"month": k, "target": v, "text": t} for k, v, t in CHECKPOINTS]}
+            "checkpoints": [dict(c) for c in checkpoints]}
