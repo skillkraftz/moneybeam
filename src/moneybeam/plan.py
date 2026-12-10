@@ -17,11 +17,11 @@ def status(left, floor):
 
 def summary(plan, accounts):
     unpaid = round(sum(p["amount"] for p in plan["payments"] if not p["paid"]), 2)
-    left = round(plan["houseFund"] - unpaid, 2)
-    chk = [a["balance"] for a in accounts if a.get("kind", "checking") == "checking"]
+    chk = plan.get("checking")  # typed on the page; None = not entered, and then it is not part of "left"
+    left = round(plan["houseFund"] + (chk or 0) - unpaid, 2)
     return {"houseFund": plan["houseFund"], "floor": plan["floor"], "unpaid": unpaid, "left": left,
             "room": round(left - plan["floor"], 2), "status": status(left, plan["floor"]),
-            "checking": round(sum(chk), 2) if chk else None}
+            "checking": chk}
 
 
 def sort_key(p):

@@ -29,9 +29,27 @@ def test_summary_subtracts_only_unpaid():
     assert s["room"] == 823.02
 
 
-def test_checking_is_the_sum_of_checking_accounts_if_any():
-    accts = [{"id": "c", "kind": "checking", "balance": 150.5}, {"id": "s", "kind": "savings", "balance": 99}]
-    assert plan.summary({"houseFund": 0, "floor": 0, "payments": []}, accts)["checking"] == 150.5
+def test_checking_counts_in_left_only_when_entered():
+    base = {"houseFund": 1000, "floor": 0, "payments": [
+        {"id": "a", "name": "A", "amount": 100, "due": "2026-12-10", "paid": False, "account": ""}]}
+    s = plan.summary(base, [])
+    assert s["checking"] is None and s["left"] == 900
+    s = plan.summary({**base, "checking": 150.5}, [])
+    assert s["checking"] == 150.5 and s["left"] == 1050.5
+    assert plan.summary({**base, "checking": 0}, [])["checking"] == 0
+
+
+def test_settings_checking_and_updated_stamp(tmp_path):
+    st = Store(tmp_path / "money.json")
+    assert st.plan()["checking"] is None and st.plan()["updated"] is None
+    r = st.plan_settings({"checking": "250.5"})
+    assert r["checking"] == 250.5 and st.plan()["checking"] == 250.5
+    assert len(st.plan()["updated"]) == 16 and st.plan()["updated"][10] == "T"  # local YYYY-MM-DDTHH:MM
+    assert st.plan_settings({"checking": ""})["checking"] is None  # cleared = not entered
+    assert st.plan_settings({"checking": None})["checking"] is None
+    with pytest.raises(Invalid):
+        st.plan_settings({"checking": "abc"})
+    assert st.plan()["houseFund"] == 3255  # untouched
 
 
 def test_seed_when_empty_only(tmp_path):

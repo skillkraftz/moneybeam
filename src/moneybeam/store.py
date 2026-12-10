@@ -202,7 +202,8 @@ class Store:
                 pays.append({"id": pid, "paid": False, "account": "", **p})
             r = {"houseFund": plan_mod.SEED["houseFund"], "floor": plan_mod.SEED["floor"], "payments": pays}
         pays = sorted((dict(p) for p in r.get("payments") or []), key=plan_mod.sort_key)
-        return {"houseFund": r.get("houseFund", 0), "floor": r.get("floor", 0), "payments": pays}
+        return {"houseFund": r.get("houseFund", 0), "floor": r.get("floor", 0), "checking": r.get("checking"),
+                "updated": r.get("updated"), "payments": pays}
 
     def plan_upsert(self, obj):
         with self.lock:
@@ -251,8 +252,13 @@ class Store:
                     if n < 0:
                         raise Invalid(f"{what}: must not be negative")
                     cur[k] = n
+            if "checking" in obj:  # "" or null = not entered
+                c = obj["checking"]
+                cur["checking"] = None if c is None or c == "" else round(number(c, "checking"), 2)
+            cur["updated"] = datetime.now().strftime("%Y-%m-%dT%H:%M")
             self.save_area("plan", cur)
-            return {"houseFund": cur["houseFund"], "floor": cur["floor"]}
+            return {"houseFund": cur["houseFund"], "floor": cur["floor"], "checking": cur.get("checking"),
+                    "updated": cur["updated"]}
 
     KEEP_BACKUPS = 14
 
