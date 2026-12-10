@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import __version__
 from .net import LOCAL_HOSTS
-from . import draft, history, rge, spend, views, work
+from . import draft, history, plan, rge, spend, views, work
 from .model import REPEATS, compute, effective_items, find_scenario, timeline, total_series, ui_items, visible_actuals, group_of
 from .store import COLLECTIONS, Conflict, DataUnreadable, Invalid, NotFound, today
 
@@ -101,6 +101,14 @@ def make_handler(store):
                     r = store.rge()
                     return {"bills": rge.annotate(r["bills"]), "latest": rge.latest(r["bills"]), "unreadable": r["unreadable"]}
                 return self.guarded(bills)
+            if path in ("/plan", "/plan.html"):
+                return self.send(200, (UI / "plan.html").read_bytes(), "text/html; charset=utf-8")
+            if path == "/api/plan":
+                def pl():
+                    p = store.plan()
+                    return {**p, "summary": plan.summary(p, store.money()["accounts"]),
+                            "accounts": [{"id": a["id"], "name": a["name"]} for a in store.money()["accounts"]]}
+                return self.guarded(pl)
             if path in ("/spend", "/spend.html"):
                 return self.send(200, (UI / "spend.html").read_bytes(), "text/html; charset=utf-8")
             if path == "/api/where-money-goes":  # ?group=&scenario=&cut=id,id: a what-if, writes nothing
@@ -190,7 +198,9 @@ def make_handler(store):
                         return store.scenario_duplicate(parts[2], b.get("name"), b.get("from") or None, today().isoformat())
                     return self.guarded(dup)
                 return self.send(404, {"error": "not found"})
-            if len(parts) != 2:
+            if parts[1] == "plan":
+                pass
+            elif len(parts) != 2:
                 return self.send(404, {"error": "not found"})
             if parts[1] == "actuals":
                 return self.guarded(lambda: store.actual_upsert(self.body()))
@@ -205,6 +215,10 @@ def make_handler(store):
                         payload["dateOrder"] = q["dateOrder"]
                     return store.import_actuals(payload, account=q.get("account") or None, **kw)
                 return self.guarded(imp)
+            if parts[1] == "plan" and len(parts) == 3 and parts[2] == "payments":
+                return self.guarded(lambda: store.plan_upsert(self.body()))
+            if parts[1] == "plan" and len(parts) == 3 and parts[2] == "settings":
+                return self.guarded(lambda: store.plan_settings(self.body()))
             if parts[1] == "work-income":  # {"category": id or ""}
                 return self.guarded(lambda: store.set_work_category(str(self.body().get("category") or "")))
             if parts[1] == "goals":
@@ -222,6 +236,11 @@ def make_handler(store):
                     store.scenario_delete(parts[2])
                     return {"ok": True}
                 return self.guarded(rms)
+            if parts[:1] == ["api"] and len(parts) == 4 and parts[1:3] == ["plan", "payments"]:
+                def rmp():
+                    store.plan_delete(parts[3])
+                    return {"ok": True}
+                return self.guarded(rmp)
             if parts[:1] == ["api"] and len(parts) == 3 and parts[1] == "imports":
                 return self.guarded(lambda: store.import_delete(parts[2]))
             if parts[:1] == ["api"] and len(parts) == 3 and parts[1] == "actuals":

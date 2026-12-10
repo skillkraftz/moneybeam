@@ -1,0 +1,52 @@
+"""The Plan page in a real browser at phone width (made-up data)."""
+import threading
+
+import pytest
+
+pytest.importorskip("playwright")
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+from moneybeam.store import Store  # noqa: E402
+from moneybeam.web import serve  # noqa: E402
+
+
+@pytest.fixture
+def site(tmp_path, monkeypatch):
+    monkeypatch.setenv("MONEYBEAM_TODAY", "2026-12-09")
+    store = Store(tmp_path / "money.json")
+    srv = serve(store, 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    with sync_playwright() as pw:
+        br = pw.chromium.launch()
+        page = br.new_page(viewport={"width": 390, "height": 900})
+        page.goto(f"http://127.0.0.1:{srv.server_address[1]}/plan")
+        page.wait_for_selector(".row")
+        yield page, store
+        br.close()
+    srv.shutdown()
+
+
+def test_seeded_list_and_hero(site):
+    page, _ = site
+    assert page.locator(".row").count() == 4
+    assert "$2,168" in page.inner_text("#left") or "2,168.02" in page.inner_text("#left")
+    assert "Close to the floor" in page.inner_text("#pill")  # 2,168.02 is within $250 of the floor
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+
+
+def test_mark_paid_edit_amount_and_add(site):
+    page, store = site
+    page.check("[data-paid=windshield]")
+    page.wait_for_function("document.querySelector('.row.paid')")
+    page.fill("[data-amt=rg-e]", "400")
+    page.press("[data-amt=rg-e]", "Tab")
+    page.wait_for_function("document.querySelector('#left').textContent.includes('2,200')")
+    assert "Close to the floor" in page.inner_text("#pill")
+    page.fill("#aName", "Tires")
+    page.fill("#aAmt", "300")
+    page.fill("#aDue", "2026-12-28")
+    page.click("#addForm button")
+    page.wait_for_selector("[data-amt=tires]")
+    assert "Below the floor" in page.inner_text("#pill")
+    p = store.plan()
+    assert next(x for x in p["payments"] if x["id"] == "windshield")["paid"] and len(p["payments"]) == 5

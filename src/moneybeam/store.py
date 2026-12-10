@@ -13,6 +13,7 @@ from pathlib import Path
 
 import uuid
 
+from . import plan as plan_mod
 from .actuals import BadImport, fingerprint, parse_csv, prepare
 from .model import DEFAULT_GROUP, REPEATS, find_scenario
 
@@ -186,6 +187,72 @@ class Store:
             out = {"bills": sorted(by.values(), key=lambda b: b["id"]), "unreadable": list(unreadable)}
             self.save_area("rge", out)
             return out
+
+    # ---- the Plan page: planned payments under their own top-level key "plan" (see plan.py) ----
+    def plan(self):
+        """{"houseFund", "floor", "payments": [{id, name, amount, due, paid, account}]}, sorted. A file that never had a
+        plan shows the seed (not written until the first change); once saved, an empty list stays empty."""
+        r = self.load_all().get("plan")
+        if r is None:
+            taken = set()
+            pays = []
+            for p in plan_mod.SEED["payments"]:
+                pid = slug(p["name"], taken)
+                taken.add(pid)
+                pays.append({"id": pid, "paid": False, "account": "", **p})
+            r = {"houseFund": plan_mod.SEED["houseFund"], "floor": plan_mod.SEED["floor"], "payments": pays}
+        pays = sorted((dict(p) for p in r.get("payments") or []), key=plan_mod.sort_key)
+        return {"houseFund": r.get("houseFund", 0), "floor": r.get("floor", 0), "payments": pays}
+
+    def plan_upsert(self, obj):
+        with self.lock:
+            cur = self.plan()
+            rows = cur["payments"]
+            obj = dict(obj)
+            if obj.pop("_patch", False):
+                old = next((r for r in rows if r["id"] == obj.get("id")), None)
+                if old is None:
+                    raise NotFound("unknown payment")
+                obj = {**old, **obj}
+            name = str(obj.get("name") or "").strip()
+            if not name:
+                raise Invalid("name: required")
+            amount = round(number(obj.get("amount"), "amount"), 2)
+            if amount < 0:
+                raise Invalid("amount: must not be negative")
+            check_date(obj.get("due"), "due date")
+            acct = str(obj.get("account") or "")
+            if acct and not any(a["id"] == acct for a in self.money()["accounts"]):
+                raise Invalid("account: unknown")
+            ids = [r["id"] for r in rows]
+            row = {"id": obj.get("id") if obj.get("id") in ids else slug(name, set(ids)), "name": name, "amount": amount,
+                   "due": obj["due"], "paid": bool(obj.get("paid")), "account": acct}
+            if row["id"] in ids:
+                rows[ids.index(row["id"])] = row
+            else:
+                rows.append(row)
+            self.save_area("plan", cur)
+            return row
+
+    def plan_delete(self, pid):
+        with self.lock:
+            cur = self.plan()
+            if not any(r["id"] == pid for r in cur["payments"]):
+                raise NotFound("unknown payment")
+            cur["payments"] = [r for r in cur["payments"] if r["id"] != pid]
+            self.save_area("plan", cur)
+
+    def plan_settings(self, obj):
+        with self.lock:
+            cur = self.plan()
+            for k, what in (("houseFund", "house fund"), ("floor", "floor")):
+                if k in obj:
+                    n = round(number(obj[k], what), 2)
+                    if n < 0:
+                        raise Invalid(f"{what}: must not be negative")
+                    cur[k] = n
+            self.save_area("plan", cur)
+            return {"houseFund": cur["houseFund"], "floor": cur["floor"]}
 
     KEEP_BACKUPS = 14
 
