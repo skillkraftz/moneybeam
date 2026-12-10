@@ -72,6 +72,8 @@ body.failed .pickers, body.failed #status { display: none; }
 
 .pill { display: inline-block; border-radius: 999px; padding: 2px 12px; font-weight: 600; font-size: 0.85rem; border: 1px solid var(--c); color: var(--c); }
 .green { --c: var(--in); } .amber { --c: var(--warn); } .red { --c: var(--out); }
+.afterLine { color: var(--c); font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.big2 { font-family: var(--f-num); font-size: 1.25rem; }
 .hero { border-left: 6px solid var(--c); }
 .bar { position: relative; height: 12px; border-radius: 6px; background: var(--line); overflow: hidden; }
 .bar > i { position: absolute; inset: 0 auto 0 0; background: var(--c); }
@@ -104,7 +106,7 @@ input[type=number], input[type=date] { background: var(--bg); border: 1px solid 
     <div class="small muted" id="errWhy"></div>
     <button id="retryBtn" class="primary">Retry</button>
   </section>
-  <section class="panel hero" id="hero" aria-label="House fund left"></section>
+  <section class="panel hero" id="hero" aria-label="House fund now"></section>
   <section class="panel" id="list" aria-label="Planned payments"></section>
   <section class="panel" aria-label="Add a payment">
     <h2>Add a payment</h2>
@@ -163,12 +165,13 @@ input[type=number], input[type=date] { background: var(--bg); border: 1px solid 
     const top = Math.max(s.houseFund, s.floor, 1);
     $("hero").className = "panel hero " + s.status;
     $("hero").replaceChildren(
-      el("h2", {}, "House fund left"),
-      el("div", { class: "dueBig" }, el("span", { class: "big", id: "left" }, money(s.left)),
-        el("span", { class: "pill", id: "pill" }, WORD[s.status])),
-      el("div", { class: "bar", role: "img", "aria-label": `${money(s.left)} left of ${money(s.houseFund)}, floor ${money(s.floor)}` },
+      el("h2", {}, "House fund now"),
+      el("div", { class: "big", id: "now" }, money(s.now)),
+      el("div", { class: "afterLine " + s.status, id: "after" },
+        s.allPaid ? "All paid." : [el("span", { class: "big2", id: "left" }, money(s.left)), ` after the ${s.unpaidCount} unpaid payment${s.unpaidCount === 1 ? "" : "s"}`],
+        " ", el("span", { class: "pill", id: "pill" }, WORD[s.status])),
+      el("div", { class: "bar", role: "img", "aria-label": `${money(s.left)} left after unpaid, of ${money(s.houseFund)}, floor ${money(s.floor)}` },
         el("i", { style: `width:${Math.max(0, Math.min(100, s.left / top * 100))}%` })),
-      el("div", { class: "small muted", id: "after" }, s.allPaid ? "All paid." : `${money(s.afterAll)} after all planned payments.`),
       el("div", { class: "small muted" }, (s.room >= 0 ? `${money(s.room)} above` : `${money(-s.room)} below`) + ` the ${money(s.floor)} floor. Green above floor + $250, amber within $250, red below.`),
       el("div", { class: "kv" },
         el("div", {}, el("span", { class: "label" }, "House fund now (tap to change)"), edit("houseFund", s.houseFund, money(s.houseFund))),

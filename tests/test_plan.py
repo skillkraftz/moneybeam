@@ -148,9 +148,10 @@ def test_summary_after_all_and_all_paid():
     pay = {"id": "a", "name": "A", "amount": 100, "due": "2026-12-10", "paid": False, "account": ""}
     p = {"houseFund": 1000, "floor": 0, "payments": [pay]}
     s = plan.summary(p, [])
-    assert s["afterAll"] == 900 and s["allPaid"] is False
+    assert s["now"] == 1000 and s["left"] == 900 and s["unpaidCount"] == 1 and s["allPaid"] is False
     s = plan.summary({**p, "payments": [{**pay, "paid": True}]}, [])
-    assert s["allPaid"] is True and s["afterAll"] == 1000
+    assert s["allPaid"] is True and s["unpaidCount"] == 0 and s["now"] == 1000 and s["left"] == 1000
+    assert plan.summary({**p, "checking": 50}, [])["now"] == 1050  # checking counts in "now" only when entered
 
 
 def test_sorted_by_due_paid_last(tmp_path):
