@@ -27,5 +27,7 @@ Money calendar: when money lands, when bills drop, what to keep on hand
 
 - Calm calendar (2026-12-05): on the phone View/Open/New scenario/Make-a-scenario sit behind an "Options" button (`?options=1` opens it); desktop has title + add buttons on one row and one toolbar row (pickers left, month nav right); every button, select and text input is at least 40 px high on both pages; labels are normal case; the Keep-on-hand explanation is behind a "?"; draft-sheet rows collapse on the phone (tap to edit); Views axis labels every 2nd/3rd month. Before/after pictures: `scripts/calm_shots.py`, `docs/img/calm/`.
 
+- RG&E bills (2026-12-09): `moneybeam rge import DIR [--data FILE]` reads each `.pdf` (through `pdftotext -layout`) or `.txt` in DIR with `src/moneybeam/rge.py` (`parse_bill`, `annotate`, `read_folder`) and stores the rows under their own top-level key `rge` in the data file (`Store.rge()`, `Store.rge_import()`, `Store.save_area()`); the money area is untouched. A row is keyed by the statement date, so re-importing replaces. Unreadable numbers are `None` plus a text in `flags`; files that are not bills go in `unreadable`. `GET /api/rge`, page `/rge` (`ui/rge.html`, nav RG&E on every page): table, three SVG charts, past due, anomaly (> 1.5x the mean of the neighbouring months). The real bills are never in the repo or tests; tests build a made-up bill text (`tests/test_rge.py`). See docs/decisions/2026-12-09-rge-bills.md.
+
 ## Exceptions to hyperbeam rules
 (none)

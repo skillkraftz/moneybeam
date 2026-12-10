@@ -266,3 +266,21 @@ def test_where_the_money_goes_tick_and_save(site):
     m = store.money()
     assert len(m["items"]) == n and "stream" in {i["id"] for i in m["items"]}  # the plan is untouched
     assert len(m["scenarios"]) == 1 and "stream" not in {i["id"] for i in m["scenarios"][0]["items"]}
+
+
+def test_rge_page_table_chart_odd_month_and_no_sideways_scroll(site):
+    from moneybeam.demo import _rge_bills
+    page, store = site
+    store.rge_import(_rge_bills(), [{"file": "x.pdf", "why": "not an RG&E bill (no statement date found)"}])
+    port = page.url.split(":")[2].split("/")[0]
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(f"http://127.0.0.1:{port}/rge")
+    page.wait_for_selector("#tbl tbody")
+    assert page.locator("#tbl tbody").count() == 11
+    assert page.locator("#tbl tbody.oddRow").count() == 2  # January's gas (a winter month next to one) and July's
+    assert "Jul 26" in page.inner_text("#oddBox")
+    assert page.locator("#figs svg").count() == 3 and page.locator("#figs rect").count() == 44
+    assert "Past due now" in page.inner_text("#dueBox") and "x.pdf" in page.inner_text("#badBox")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.click("nav.top a[href='/']")
+    page.wait_for_selector("#status:not(:has-text('Loading'))")

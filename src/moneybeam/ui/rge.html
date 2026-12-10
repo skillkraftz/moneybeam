@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RG&amp;E bills</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root { color-scheme: light; }
+body { margin: 0; font-size: 14px; }
+[hidden] { display: none !important; }
+:root {
+  --bg: #f3f5f7; --panel: #ffffff; --ink: #18212b; --muted: #5d6b79; --line: #dbe1e7;
+  --accent: #0f6f74; --accent-ink: #ffffff; --in: #1d7a3e; --out: #b23b2e; --warn: #a86400;
+  --scn: #6b3fc4; --scn-bg: #efe8fb; --cut-bg: #e7f4ec;
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-num: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11171d; --panel: #18212a; --ink: #e6ecf1; --muted: #93a2b1; --line: #2a3642;
+  --accent: #4fb8bc; --accent-ink: #0c1a1b; --in: #5cc785; --out: #f08474; --warn: #e3a64a;
+  --scn: #b49cf2; --scn-bg: #261d3d; --cut-bg: #162a20; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11171d; --panel: #18212a; --ink: #e6ecf1; --muted: #93a2b1; --line: #2a3642;
+  --accent: #4fb8bc; --accent-ink: #0c1a1b; --in: #5cc785; --out: #f08474; --warn: #e3a64a;
+  --scn: #b49cf2; --scn-bg: #261d3d; --cut-bg: #162a20; color-scheme: dark }
+
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); line-height: 1.45; }
+.wrap { max-width: 860px; margin: 0 auto; padding-block: 20px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+h1, h2 { font-family: var(--f-display); margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.1rem; }
+.num { font-family: var(--f-num); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.small { font-size: 0.8rem; }
+.label { font-size: 0.82rem; color: var(--muted); font-weight: 500; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; }
+button, nav.top a, select, input:not([type=checkbox]) { min-height: 40px; box-sizing: border-box; }
+button:hover { border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+button:focus-visible, select:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+select, input[type=text] { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; display: grid; gap: 10px; }
+.status { font-size: 0.85rem; color: var(--muted); }
+.status.err { color: var(--out); }
+nav.top { display: flex; flex-wrap: wrap; gap: 6px; }
+nav.top a { display: inline-flex; align-items: center; text-decoration: none; color: var(--ink); border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 14px; font-weight: 500; }
+nav.top a:hover { border-color: var(--accent); }
+nav.top a[aria-current="page"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 6px; }
+.pick { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.pick select { min-width: 0; max-width: 100%; }
+header > div { min-width: 0; }
+.scnNote { background: var(--scn-bg); border: 1px solid var(--scn); border-left-width: 6px; border-radius: 12px; padding: 10px 16px; }
+.scnNote b { color: var(--scn); }
+.errCard { display: none; border-color: var(--out); justify-items: start; }
+.errCard h2 { color: var(--out); }
+body.failed .errCard { display: grid; }
+body.failed .wrap > :not(nav):not(header):not(.errCard) { display: none; }
+body.failed .pickers, body.failed #status { display: none; }
+.big { font-family: var(--f-num); font-size: clamp(1.15rem, 5.4vw, 1.5rem); font-weight: 600; overflow-wrap: anywhere; }
+.lead { font-size: 1.05rem; font-weight: 600; line-height: 1.4; }
+.in { color: var(--in); } .out { color: var(--out); }
+.empty { padding: 12px 0; color: var(--muted); }
+
+
+.fig { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 14px; }
+.fig figure { margin: 0; min-width: 0; display: grid; gap: 4px; }
+.fig figcaption { font-size: 0.82rem; font-weight: 600; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.fig svg { width: 100%; height: auto; display: block; }
+.fig text { fill: var(--muted); font-size: 9px; font-family: var(--f-num); }
+.k1 { --c: var(--accent); } .k2 { --c: #d98b1d; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--c); margin-right: 4px; }
+.tw { overflow-x: auto; max-width: 100%; }
+table { border-collapse: collapse; width: 100%; font-size: 0.74rem; }
+th, td { padding: 6px 2px; text-align: right; white-space: nowrap; }
+tbody tr:first-child td { padding-bottom: 0; }
+tbody tr.sub td { text-align: left; white-space: normal; font-size: 0.72rem; color: var(--muted); padding-top: 0; border-bottom: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: left; }
+th { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0; color: var(--muted); font-weight: 600; }
+.odd { color: var(--warn); font-weight: 700; }
+tbody.oddRow td:first-child { box-shadow: inset 4px 0 0 var(--warn); padding-left: 7px; }
+.flag { color: var(--out); }
+.warnBox { border-color: var(--warn); }
+.dueBig { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top" aria-label="Pages"><a href="/">Calendar</a><a href="/views">Views</a><a href="/spend">Where the money goes</a><a href="/rge" aria-current="page">RG&amp;E</a></nav>
+  <header>
+    <div>
+      <h1>RG&amp;E bills</h1>
+      <div class="status" id="status">Loading…</div>
+    </div>
+  </header>
+  <section class="panel errCard" id="errCard" role="alert" aria-label="Problem">
+    <h2>Can't read your data. Try again.</h2>
+    <div class="small muted" id="errWhy"></div>
+    <button id="retryBtn" class="primary">Retry</button>
+  </section>
+
+  <section class="panel" id="empty" hidden>
+    <h2>No bills yet</h2>
+    <div class="muted">Put your RG&amp;E bill PDFs in a folder and run <span class="num">moneybeam rge import FOLDER</span>. Nothing leaves this computer.</div>
+  </section>
+
+  <section class="panel" id="dueBox" aria-label="Past due" hidden></section>
+  <section class="panel warnBox" id="oddBox" aria-label="Odd months" hidden></section>
+  <section class="panel" id="figBox" aria-label="Usage and cost by month" hidden>
+    <h2>By month</h2>
+    <div class="fig" id="figs"></div>
+    <div class="small muted">Orange bars: more than 1.5 times the average of the months next to it.</div>
+  </section>
+  <section class="panel" id="tblBox" aria-label="Month by month table" hidden>
+    <h2>Month by month</h2>
+    <div class="tw"><table id="tbl"></table></div>
+    <div class="small muted">Electric and gas are rounded to dollars here. Month = the month the service period ends. Past due = the bill's balance forward (what was still unpaid before this bill's charges).</div>
+  </section>
+  <section class="panel warnBox" id="badBox" aria-label="Could not read" hidden></section>
+</div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const NS = "http://www.w3.org/2000/svg";
+  function el(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+    e.append(...kids.flat().filter((x) => x != null));
+    return e;
+  }
+  function svg(tag, attrs, ...kids) {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+    e.append(...kids.flat().filter((x) => x != null));
+    return e;
+  }
+  const money2 = (n) => n == null ? "?" : (n < 0 ? "−$" : "$") + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money0 = (n) => n == null ? "?" : "$" + Math.round(n).toLocaleString("en-US");
+  const num = (n, d) => n == null ? "?" : n.toLocaleString("en-US", { maximumFractionDigits: d || 0 });
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const mon = (m) => MON[+m.slice(5, 7) - 1] + " " + m.slice(2, 4);
+  const day = (d) => d ? MON[+d.slice(5, 7) - 1] + " " + +d.slice(8) : "?";
+  let D = null;
+
+  /** One bar chart: values per month; `stack` = a second series drawn on top of the first (cost: electric + gas). */
+  function chart(title, unit, rows, parts, key) {
+    const W = 300, H = 120, L = 4, B = 16, T = 6, n = rows.length, bw = (W - L) / n;
+    const tot = (r) => parts.reduce((s, p) => s + (r[p.key] || 0), 0);
+    const max = Math.max(1, ...rows.map(tot));
+    const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": title + " by month" });
+    s.append(svg("line", { x1: L, x2: W, y1: H - B, y2: H - B, stroke: "var(--line)" }));
+    rows.forEach((r, i) => {
+      let y = H - B;
+      const odd = key && r.anomaly.includes(key);
+      parts.forEach((p, k) => {
+        const h = (r[p.key] || 0) / max * (H - B - T);
+        y -= h;
+        s.append(svg("rect", { x: L + i * bw + bw * 0.14, y, width: bw * 0.72, height: Math.max(h, 0), rx: 1.5,
+          fill: odd ? "var(--warn)" : p.color, "data-month": r.month }, svg("title", {}, `${mon(r.month)}: ${p.fmt(r[p.key])}`)));
+      });
+      if (n <= 12 || i % 2 === 0) s.append(svg("text", { x: L + i * bw + bw / 2, y: H - 4, "text-anchor": "middle" }, MON[+r.month.slice(5) - 1][0]));
+    });
+    s.append(svg("text", { x: W - 2, y: T + 6, "text-anchor": "end" }, num(max) + " " + unit));
+    return s;
+  }
+
+  function figs(rows) {
+    const k = (r, key) => r[key];
+    const cap = (t, ...x) => el("figcaption", {}, t, ...x);
+    const sw = (c, t) => el("span", {}, el("i", { class: "sw", style: `--c:${c}` }), t);
+    const el_ = { key: "kwh", color: "var(--accent)", fmt: (v) => num(v) + " kWh" };
+    const th_ = { key: "therms", color: "#d98b1d", fmt: (v) => num(v, 1) + " therms" };
+    $("figs").replaceChildren(
+      el("figure", {}, cap("Electricity, kWh"), chart("Electricity kWh", "kWh", rows, [el_], "kwh")),
+      el("figure", {}, cap("Gas, therms"), chart("Gas therms", "therms", rows, [th_], "therms")),
+      el("figure", {}, cap("Cost, $", sw("var(--accent)", "electric"), sw("#d98b1d", "gas")),
+        chart("Cost", "$", rows, [{ key: "electric", color: "var(--accent)", fmt: money2 }, { key: "gas", color: "#d98b1d", fmt: money2 }], null)));
+  }
+
+  function table(rows) {
+    const t = $("tbl");
+    const cols = ["Month", "kWh", "Therm", "Elec", "Gas", "Total", "Past due"];
+    t.replaceChildren(el("thead", {}, el("tr", {}, ...cols.map((c) => el("th", { scope: "col" }, c)))),
+      ...rows.map((r) => el("tbody", { class: r.anomaly.length ? "oddRow" : "", "data-month": r.month },
+        el("tr", {},
+          el("td", {}, mon(r.month)),
+          el("td", { class: "num" + (r.anomaly.includes("kwh") ? " odd" : "") }, num(r.kwh)),
+          el("td", { class: "num" + (r.anomaly.includes("therms") ? " odd" : "") }, num(r.therms, 1)),
+          el("td", { class: "num" }, money0(r.electric)), el("td", { class: "num" }, money0(r.gas)),
+          el("td", { class: "num" }, money2(r.total)), el("td", { class: "num" }, money2(r.pastDue))),
+        el("tr", { class: "sub" }, el("td", { colspan: "7" },
+          `${day(r.periodStart)} to ${day(r.periodEnd)} · paid ${money2(r.payments)}` + (r.credits ? ` · credits ${money2(r.credits)}` : "") + (r.adjustments ? ` · adj ${money2(r.adjustments)}` : ""),
+          ...r.flags.map((f) => el("div", { class: "flag" }, f))))))
+    );
+  }
+
+  async function load() {
+    const r = await fetch("/api/rge"), j = await r.json();
+    if (!r.ok || j.error) throw new Error(j.error || "try again");
+    D = j; document.body.classList.remove("failed");
+    const rows = j.bills, has = rows.length > 0;
+    $("empty").hidden = has;
+    for (const id of ["dueBox", "figBox", "tblBox"]) $(id).hidden = !has;
+    $("status").textContent = has ? `${rows.length} bill${rows.length === 1 ? "" : "s"}, ${mon(rows[0].month)} to ${mon(rows[rows.length - 1].month)}.` : "Nothing imported yet.";
+    if (has) {
+      const l = j.latest;
+      $("dueBox").replaceChildren(el("h2", {}, "Past due now"),
+        el("div", { class: "dueBig" }, el("span", { class: "big " + (l.pastDue > 0 ? "out" : "in") }, money2(l.pastDue)),
+          el("span", { class: "muted" }, `unpaid before the ${day(l.billDate)} bill; that bill is ${money2(l.total)} in all`)));
+      const odd = rows.filter((r) => r.anomaly.length);
+      $("oddBox").hidden = !odd.length;
+      $("oddBox").replaceChildren(el("h2", {}, "Looks odd"), ...odd.map((r) => el("div", {},
+        el("b", {}, mon(r.month)), ": " + r.anomaly.map((a) => a === "kwh" ? `${num(r.kwh)} kWh` : `${num(r.therms, 1)} therms`).join(", ") + " is more than 1.5 times the months next to it.",
+        ...r.notes.map((n) => el("div", { class: "small muted" }, n)))));
+      figs(rows); table(rows);
+    } else $("oddBox").hidden = true;
+    $("badBox").hidden = !j.unreadable.length;
+    $("badBox").replaceChildren(el("h2", {}, "Could not read"), ...j.unreadable.map((u) => el("div", {}, el("b", {}, u.file), ": " + u.why)));
+  }
+  function fail(e) {
+    if (D) { $("status").textContent = "Couldn't load: " + e.message; $("status").className = "status err"; return; }
+    document.body.classList.add("failed"); $("errWhy").textContent = e.message || ""; $("retryBtn").focus();
+  }
+  $("retryBtn").onclick = () => { document.body.classList.remove("failed"); $("status").textContent = "Loading…"; load().catch(fail); };
+  const Q = new URLSearchParams(location.search);
+  if (Q.get("theme") === "dark" || Q.get("theme") === "light") document.documentElement.setAttribute("data-theme", Q.get("theme"));
+  load().catch(fail);
+})();
+</script>
+</body>
+</html>

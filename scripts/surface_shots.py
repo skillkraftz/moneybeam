@@ -66,6 +66,10 @@ SURFACES = [
     ("spend-cut", "/spend?cut=stream,gas,yearly", []),
     ("spend-empty", "/spend?demo=empty", []),
     ("spend-error-data-down", "/spend?demo=down", []),
+    ("rge", "/rge", []),
+    ("rge-dark", "/rge?theme=dark", []),
+    ("rge-empty", "/rge?demo=empty", []),
+    ("rge-error-data-down", "/rge?demo=down", []),
     ("views-empty", "/views?demo=empty", []),
     ("views-error-data-down", "/views?demo=down", []),
 ]

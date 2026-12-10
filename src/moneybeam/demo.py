@@ -92,6 +92,23 @@ STATEMENTS = [  # made-up bank statements: April and May, then June up to today 
 SCENARIOS = [("Rent up, no streaming", "2026-07-01"), ("Move to a cheaper place and keep the car for another year while the kids finish school", "2026-09-01")]
 
 
+def _rge_bills():
+    """Eleven made-up RG&E bills (Jan to Nov 2026) with one odd gas month (July, a catch-up after estimated reads)."""
+    kwh = [365, 298, 261, 233, 295, 475, 789, 893, 505, 308, 257]
+    therms = [58.0, 28.8, 29.8, 29.8, 33.9, 29.8, 205.7, 33.0, 30.8, 32.9, 29.9]
+    out, due = [], 120.0
+    for i, (k, t) in enumerate(zip(kwh, therms)):
+        m = i + 1
+        elec, gas = round(23 + k * 0.155, 2), round(20.3 + t * 0.86, 2)
+        total = round(due + elec + gas, 2)
+        out.append({"id": f"2026-{m:02d}-28", "file": f"RGE-{m}-26.pdf", "billDate": f"2026-{m:02d}-28", "month": f"2026-{m:02d}",
+                    "periodStart": f"2026-{m:02d}-01", "periodEnd": f"2026-{m:02d}-27", "kwh": k, "therms": t, "electric": elec, "gas": gas,
+                    "total": total, "pastDue": due, "payments": 149.0, "adjustments": 0, "credits": 28.04, "flags": [],
+                    "notes": ["gas: an actual read after an estimate, so this month catches up"] if t > 100 else []})
+        due = round(total - 149.0, 2)
+    return out
+
+
 def build(tmp):
     """-> (full store, empty store), under the folder tmp."""
     from .store import Store
@@ -107,6 +124,7 @@ def build(tmp):
     full.upsert("items", {**rent, "amount": 1450}, sc)
     full.delete("items", "stream", sc)
     full.scenario_create(SCENARIOS[1][0], SCENARIOS[1][1], created=TODAY)
+    full.rge_import(_rge_bills(), [{"file": "RGE-12-26.pdf", "why": "not an RG&E bill (no statement date found)"}])
     return full, Store(tmp / "empty.json")
 
 
