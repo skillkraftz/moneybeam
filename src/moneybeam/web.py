@@ -10,6 +10,11 @@ from .model import REPEATS, compute, effective_items, find_scenario, timeline, t
 from .store import COLLECTIONS, Conflict, DataUnreadable, Invalid, NotFound, today
 
 UI = Path(__file__).parent / "ui"
+MAX_BODY = 5 * 1024 * 1024
+
+
+class TooBig(Exception):
+    pass
 
 
 def make_handler(store):
@@ -26,19 +31,33 @@ def make_handler(store):
             self.end_headers()
             self.wfile.write(raw)
 
+        def length(self):
+            """The body size: a bad or negative Content-Length is a 400, a huge one a 413 (ValueError and TooBig)."""
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                raise ValueError("bad Content-Length") from None
+            if n < 0:
+                raise ValueError("bad Content-Length")
+            if n > MAX_BODY:
+                raise TooBig()
+            return n
+
         def body(self):
-            n = int(self.headers.get("Content-Length") or 0)
-            b = json.loads(self.rfile.read(n) or b"{}")
+            b = json.loads(self.rfile.read(self.length()) or b"{}")
             if not isinstance(b, dict):
                 raise ValueError("the body must be a JSON object")
             return b
 
         def raw(self):
-            return self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            return self.rfile.read(self.length())
 
         def guarded(self, fn):
             try:
                 self.send(200, fn())
+            except TooBig:
+                self.close_connection = True  # the body is not read: do not keep the connection
+                self.send(413, {"error": "request too large (over 5 MB)"})
             except NotFound as e:
                 self.send(404, {"error": str(e)})
             except Invalid as e:
@@ -53,6 +72,8 @@ def make_handler(store):
                 self.send(500, {"error": f"the server could not do that: {e}"})
 
         def do_GET(self):
+            if self.refuse_cross_site(False):  # a foreign Host is refused for reads too (DNS rebinding)
+                return
             path, _, query = self.path.partition("?")
             if path in ("/", "/index.html"):
                 return self.send(200, (UI / "index.html").read_bytes(), "text/html; charset=utf-8")

@@ -8,6 +8,7 @@ import re
 import shutil
 import tempfile
 import threading
+import time
 import copy
 from datetime import date, datetime
 from pathlib import Path
@@ -166,6 +167,7 @@ class Store:
     def __init__(self, path=DEFAULT_PATH):
         self.path = Path(path).expanduser()
         self.lock = FileLock(self.path.with_name(self.path.name + ".lock"))
+        self.tidy_folder()
         self._akey = None  # (file stamp, md5 of the actuals), see actuals_key
         self._upgrade()
 
@@ -331,6 +333,8 @@ class Store:
                     "updated": cur["updated"]}
 
     KEEP_BACKUPS = 14
+    KEEP_WEEKS = 8
+    KEEP_STAMPED = 5
 
     def daily_backup(self):
         """Before the first write of each day copy the file to money.json.bak-YYYYMMDD; keep the last 14 of those."""
@@ -339,10 +343,31 @@ class Store:
         dest = self.path.with_name(self.path.name + datetime.now().strftime(".bak-%Y%m%d"))
         if not dest.exists():
             shutil.copy2(self.path, dest)
-        daily = sorted(p for p in self.path.parent.glob(self.path.name + ".bak-*")
-                       if re.fullmatch(r"\d{8}", p.name[len(self.path.name) + 5:]))
-        for old in daily[:-self.KEEP_BACKUPS]:
+        pre = len(self.path.name) + 5
+        daily = sorted(p for p in self.path.parent.glob(self.path.name + ".bak-*") if re.fullmatch(r"\d{8}", p.name[pre:]))
+        keep = set(daily[-self.KEEP_BACKUPS:])
+        weeks = {}  # the newest copy of each of the last 8 weeks
+        for p in daily:
+            d = datetime.strptime(p.name[pre:], "%Y%m%d").isocalendar()
+            weeks[(d[0], d[1])] = p
+        keep.update(p for _, p in sorted(weeks.items())[-self.KEEP_WEEKS:])
+        for old in daily:
+            if old not in keep:
+                old.unlink(missing_ok=True)
+        stamped = sorted(self.path.parent.glob(self.path.name + ".bak-*-*"))  # the copies made before an upgrade
+        for old in stamped[:-self.KEEP_STAMPED]:
             old.unlink(missing_ok=True)
+
+    def tidy_folder(self):
+        """On start: the data folder is private (700); temp files left by a crashed save, older than a day, are removed."""
+        try:
+            if self.path.parent.exists():
+                os.chmod(self.path.parent, 0o700)
+                for t in self.path.parent.glob(".money-*.tmp"):
+                    if time.time() - t.stat().st_mtime > 86400:
+                        t.unlink(missing_ok=True)
+        except OSError:
+            pass
 
     def save_money(self, money):
         self.save_area(AREA, money)
