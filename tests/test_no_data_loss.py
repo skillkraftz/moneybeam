@@ -58,7 +58,7 @@ def test_only_the_last_14_backups_are_kept(store, monkeypatch):
         at(monkeypatch, 2026, 11, d)
         store.upsert("categories", {"name": f"c{d}", "color": "#222222"})
     baks = sorted(p.name for p in store.path.parent.glob("money.json.bak-*"))
-    assert len(baks) == 14 and baks[-1] == "money.json.bak-20261120" and baks[0] == "money.json.bak-20261107"
+    assert len(baks) == 15 and baks[-1] == "money.json.bak-20261120" and baks[:2] == ["money.json.bak-20261101", "money.json.bak-20261107"]  # 14 days + the week of Nov 1
 
 
 # 2. phone port

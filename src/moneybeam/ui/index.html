@@ -702,15 +702,15 @@ tfoot td { font-weight: 600; border-bottom: none; }
       grp.addEventListener("change", () => save("accounts", { id, _patch: true, group: grp.value.trim() || "Personal" }));
       const only = el("input", { type: "checkbox", "aria-label": "Only money in", id: "acco-" + id }); only.checked = !!a.inOnly;
       only.addEventListener("change", () => save("accounts", { id, _patch: true, inOnly: only.checked }));
-      const bal = el("input", { type: "number", step: "0.01", value: a.balance ?? 0, "aria-label": kindOf(a) === "credit" ? "Amount owed" : "Balance", title: kindOf(a) === "credit" ? "Amount you owe" : "", style: "width:7.5em;text-align:right", class: "num", id: "accb-" + id });
+      const bal = el("input", { type: "number", step: "0.01", value: a.balance ?? 0, "aria-label": kindOf(a) === "credit" ? "Amount owed" : "Balance", title: (kindOf(a) === "credit" ? "Amount you owe. " : "") + "Balance after today's bills", style: "width:7.5em;text-align:right", class: "num", id: "accb-" + id });
       bal.addEventListener("change", () => save("accounts", { id, _patch: true, balance: Number(bal.value || 0), asOf: S.today }));
       const del = el("button", { class: "danger", "aria-label": "Remove account" }, "Remove");
       del.addEventListener("click", () => { if (del.dataset.armed) { disarmRemove(); remove("accounts", id); } else { disarmRemove(); del.dataset.armed = "1"; del.textContent = "Sure?"; armed = { del, t: setTimeout(disarmRemove, 4000) }; } });
-      tb.append(el("tr", {}, el("td", { class: "cName" }, name), el("td", { class: "cKind" }, kind), el("td", { class: "cGroup" }, grp), el("td", { class: "cOnly" }, only), el("td", { class: "r cBal" }, bal), el("td", { class: "small muted cUpd" }, a.asOf ? parse(a.asOf).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—"), el("td", { class: "r cDel" }, del)));
+      tb.append(el("tr", {}, el("td", { class: "cName" }, name), el("td", { class: "cKind" }, kind), el("td", { class: "cGroup" }, grp), el("td", { class: "cOnly" }, only), el("td", { class: "r cBal" }, bal, el("div", { class: "small muted balHint" }, "balance after today's bills")), el("td", { class: "small muted cUpd" }, a.asOf ? parse(a.asOf).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—"), el("td", { class: "r cDel" }, del)));
     }
     if (keep) { const n = $(keep.id); if (n) { if (keep.v !== null) n.value = keep.v; n.focus(); } }
     $("groupList").replaceChildren(...S.groups.map((g) => el("option", { value: g })));
-    const foot = [el("tr", {}, el("td", { colspan: "4" }, (group ? group + ": " : "") + "checking + savings"), el("td", { class: "r num" }, money(S.cash)), el("td", { colspan: "2", class: "small muted" }, S.snap ? `plus ${money(S.snap)} SNAP` : ""))];
+    const foot = [el("tr", {}, el("td", { colspan: "4" }, (group ? group + ": " : "") + "checking + savings"), el("td", { class: "r num" }, money(S.cash)), el("td", { colspan: "2", class: "small muted" }, S.snap ? `plus ${money(S.snap)} SNAP` : "", S.balancesAsOf ? el("div", { id: "asOfNote" }, `as of ${longDate(S.balancesAsOf)}` + (S.netToday != null && S.debt ? `; net today: ${money(S.netToday)}` : "")) : ""))];
     if (S.debt) foot.push(el("tr", {}, el("td", { colspan: "4" }, "Owed on cards"), el("td", { class: "r num out" }, money(-S.debt)), el("td", { colspan: "2", class: "small muted" }, `net ${money(S.net)}`)));
     $("accTable").tFoot.replaceChildren(...foot);
   }
@@ -772,8 +772,11 @@ tfoot td { font-weight: 600; border-bottom: none; }
     sel.parentElement.hidden = gs.length < 2 && !group;
   }
   function renderWarnings() {
-    const box = $("warnBox"), W = S.warnings || []; box.hidden = !W.length; if (!W.length) return;
-    box.replaceChildren(el("h2", {}, "Money is leaving an \u201conly in\u201d account"), el("ul", {}, ...W.map((w) =>
+    const box = $("warnBox"), all = S.warnings || [];
+    const day = (w) => parse(w.next).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    const over = all.filter((w) => w.type === "overpay"), W = all.filter((w) => w.type !== "overpay"); box.hidden = !all.length; if (!all.length) return;
+    const overLis = over.map((w) => el("li", {}, "The transfer ", el("b", {}, w.name), ` pays ${money(w.amount)} to ${w.accountName}, which owes ${money(w.owed)} (next: ${day(w)}). A card has no interest or minimum, so check that amount.`));
+    box.replaceChildren(el("h2", {}, W.length ? "Money is leaving an \u201conly in\u201d account" : "Check these transfers"), el("ul", {}, ...overLis, ...W.map((w) =>
       el("li", {}, `${w.accountName} is marked "only money in", but ${w.kind === "transfer" ? "the transfer" : "the bill"} `, el("b", {}, w.name), ` takes money out (next: ${parse(w.next).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}).`))));
   }
 

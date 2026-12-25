@@ -34,12 +34,21 @@ Try any of this without touching your data: `moneybeam demo --port 3199` serves 
 
 ## Install and use
 - `hyperbeam moneybeam install` (or `uv run moneybeam install`) installs the `moneybeam` command and a systemd user service. Open http://127.0.0.1:3120. `moneybeam ui` prints the addresses.
-- Add with + Deposit, + Bill, + Transfer or **+ Add on this day**. Repeats: once, every week, every 2 weeks, monthly, every 3 or 6 months, yearly, with an optional end date. Start dates before 2000 are refused. A monthly repeat on the 31st lands on the last day of shorter months.
+- Add with + Deposit, + Bill, + Transfer or **+ Add on this day**. Repeats: once, every week, every 2 weeks, monthly, every 3 or 6 months, yearly, with an optional end date. Start dates before 2000 are refused. A monthly repeat stays on its start day: a start on the 29th, 30th or 31st lands on the last day of shorter months (and goes back to its day the month after).
 - `moneybeam import FILE` loads a JSON file with `categories`, `accounts`, `items`, `goals`; it refuses if there is data already (`--replace` overwrites the money part).
 - `moneybeam update`, `version`, `help`, `remove` (removes the service). Tests: `hyperbeam moneybeam test` (runs in the lab).
 
 ## Where the data lives
-`~/.local/share/moneybeam/money.json`, outside the repo. Before the first write each day moneybeam copies it to `money.json.bak-YYYYMMDD` beside it and keeps the last 14 (a copy on the same disk: back the folder up elsewhere too). Never commit it. Tests and the screenshots use made-up data (`scripts/*_shot.py`).
+`~/.local/share/moneybeam/money.json`, outside the repo. Before the first write each day moneybeam copies it to `money.json.bak-YYYYMMDD` beside it and keeps exactly: the last 14 of those, plus the newest copy of each of the last 8 weeks, plus the 5 newest `.bak-YYYYMMDD-HHMMSS` copies made before an upgrade (a copy on the same disk: back the folder up elsewhere too). On start the folder is set to private (700) and leftover `.money-*.tmp` files older than a day are removed. Never commit it. Tests and the screenshots use made-up data (`scripts/*_shot.py`).
+
+## Safety
+There is no login. The tailnet (Tailscale) is the only protection: anyone on your tailnet who can reach the port can read and change your data, so keep the tailnet to your own devices. The page refuses requests whose Host is not localhost or your tailnet name, and bodies over 5 MB.
+
+## Plan page, settings and the one-time upgrade
+- `/plan`: planned payments (name, amount, due, paid, optional paying account) with a house fund and a floor; it shows the fund minus unpaid payments, green above the floor + $250, amber above the floor, red below. Stored under its own `plan` key in the data file.
+- The `settings` block in the data file holds `tailnetHost` (your phone address, allowed as Host besides localhost) and `workCheckpoints` (the Work income targets).
+- The first time an old file (with a `money` area and no `settings` key) is opened, moneybeam writes the old built-in plan and settings into it once (`legacy.py`), after the daily backup. New files start empty.
+- Balances: the number you type for an account is its balance after today's bills; when an account's date is before today the accounts footer says "as of" that date. A transfer to a card larger than what the card owes gets a warning (cards have no interest or minimum payment here).
 
 ## Status
 Prototype. Decisions are in docs/decisions/ (docs/DECISIONS.md is the index).

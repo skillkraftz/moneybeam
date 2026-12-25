@@ -422,6 +422,13 @@ def warnings(items, accounts, today, group=None):
     by = {a["id"]: a for a in accounts}
     out = []
     for it in sc.items:
+        if it["kind"] == "transfer" and sc.kinds.get(sc.dst(it)) == "credit":  # more than the card owes
+            card = by[sc.dst(it)]
+            nxt = occurrences(it, today, today + timedelta(days=800))
+            if nxt and it["amount"] > float(card["balance"]) + 0.005:
+                out.append({"type": "overpay", "account": card["id"], "accountName": card["name"], "item": it["id"],
+                            "name": it["name"], "kind": "transfer", "next": nxt[0].isoformat(),
+                            "amount": it["amount"], "owed": round(float(card["balance"]), 2)})
         if it["kind"] == "deposit":
             continue
         acc = sc.src(it)
@@ -470,6 +477,10 @@ def compute(data, today, year, month, group=None, scenario=None):
         "repeating": repeating(all_items, accounts, today, group),
         "warnings": warnings(all_items, accounts, today, group),
         "cash": cash, "debt": debt, "net": round(cash - debt, 2), "snap": snap,
+        # the oldest balance date among the accounts those three numbers add up (only when it is before today)
+        "balancesAsOf": next(iter(sorted(a["asOf"] for a in mine if sc.kinds[a["id"]] in ("checking", "savings", "credit")
+                                         and a.get("asOf") and a["asOf"] < today.isoformat())), None),
+        "netToday": proj["net"].get(today.isoformat()),
     }
     pairs = hist["pairs"] if hist else {}
     out["actuals"] = history.annotate(visible_actuals(data, grid_lo.isoformat(), grid_hi.isoformat(), group), pairs)
